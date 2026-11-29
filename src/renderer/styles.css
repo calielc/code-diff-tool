@@ -770,6 +770,16 @@ tr.extra td {
   color: var(--note-fg);
   border: 1px solid var(--note-line);
 }
+.conversation {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 0 0 8px;
+  padding: 6px 10px;
+}
+.conversation > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
 .thread {
   max-width: none;
   border: 1px solid var(--line);

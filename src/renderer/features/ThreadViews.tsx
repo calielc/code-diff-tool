@@ -176,6 +176,30 @@ export function ThreadCard(props: { mrKey: string; thread: Thread; mrOpen: boole
   )
 }
 
+/** The comments on the change itself, not on a file or a line. Shown only when its change request is picked in the tree. */
+export function ConversationBox(props: {
+  open?: boolean
+  items: { mrKey: string; label: string | null; threads: Thread[]; mrOpen: boolean }[]
+}): React.JSX.Element | null {
+  const total = props.items.reduce((n, i) => n + i.threads.length, 0)
+  if (total === 0) return null
+  return (
+    <details className="conversation" data-testid="conversation" open={props.open}>
+      <summary>
+        Threads <small>{total}</small>
+      </summary>
+      {props.items.map((i) => (
+        <div key={i.mrKey}>
+          {i.label && <div className="muted small">{i.label}</div>}
+          {i.threads.map((th) => (
+            <ThreadCard key={th.id} mrKey={i.mrKey} thread={th} mrOpen={i.mrOpen} />
+          ))}
+        </div>
+      ))}
+    </details>
+  )
+}
+
 /** A pending comment (draft) that is not posted yet (file 02 section 7.6). */
 export function DraftCard(props: { draft: PendingComment }): React.JSX.Element {
   const r = useReview()

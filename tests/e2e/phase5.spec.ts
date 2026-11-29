@@ -417,3 +417,23 @@ test('the watcher shows another person’s approval and offers a refresh for new
   await expect(page.getByTestId('refresh-banner')).toContainText('New commits on !12.', { timeout: 15_000 })
   await app.close()
 })
+
+test('shows the comments on the change itself above the file when its change request is picked in the tree', async () => {
+  const s = setup()
+  const general = {
+    id: 'g'.repeat(40),
+    notes: [{ id: 7, body: 'Please also update the docs', resolvable: true, resolved: false, author: { username: 'bob' }, created_at: '2026-01-03T10:00:00Z' }]
+  }
+  const { app, page } = await open(s, fixtures(s, { [`GET ${EP(12)}/discussions`]: { json: [general] } }))
+  await toDiff(page)
+  const box = page.getByTestId('conversation')
+  await expect(box).toHaveCount(0)
+  await expect(page.getByTestId('comments-open')).toContainText('1')
+  await page.locator('.trow.group').click()
+  await expect(box).toContainText('Threads')
+  await expect(box.locator('.snippet')).toHaveText('Please also update the docs')
+  await expect(page.getByTestId('conversation-chip')).toHaveText('💬 1/1')
+  await page.getByTestId('file-src/a.txt').click()
+  await expect(box).toHaveCount(0)
+  await app.close()
+})

@@ -14,7 +14,7 @@ import { newCommentId, type PendingComment } from '@shared/comments'
 import type { FileObject, LevelName, LineObj } from '@shared/diff'
 import type { DiffRefs } from '@shared/provider'
 import type { BuildResult } from '@shared/review'
-import { draftAtLine, fileThreads, isFileDraft, positionMatchesLine, threadCounts, threadOnFile, threadsAtLine } from '@shared/threads'
+import { conversationThreads, draftAtLine, fileThreads, isFileDraft, positionMatchesLine, threadCounts, threadOnFile, threadsAtLine } from '@shared/threads'
 import { clampTreeWidth, nextTreeWidth, parseStoredTreeWidth, treeWidthFromPointer } from '@shared/tree-width'
 import { parseBool, parseChoice, parseChoices, parseText } from '@shared/view-prefs'
 import { api } from '../api'
@@ -29,7 +29,7 @@ import { linkedViewedIds, stackedId, type LinkedPart } from '@shared/viewed-link
 import { SectionsStatus, SectionsView } from './SectionsView'
 import { intraMapOf } from './intra-marks'
 import { LineChat } from './LineChat'
-import { CommentForm, DraftCard, ThreadCard } from './ThreadViews'
+import { CommentForm, ConversationBox, DraftCard, ThreadCard } from './ThreadViews'
 
 type ViewName = 'mr' | 'combined' | 'summarised'
 type LayoutName = 'inline' | 'side' | 'full'
@@ -320,12 +320,21 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
       ),
     [shown, statuses, kinds, hideViewed, onlyComments, commentFilter, viewed, r.drafts, result] // eslint-disable-line react-hooks/exhaustive-deps
   )
+  const conversation = result.mrs
+    .filter((m) => !props.visible || props.visible(m.key))
+    .map((m) => ({
+      mrKey: m.key,
+      label: result.mrs.length > 1 ? `!${m.snapshot.info.ref.iid}` : null,
+      threads: conversationThreads(m.snapshot.threads),
+      mrOpen: m.snapshot.info.state === 'opened'
+    }))
+  const conversationThreadList = conversation.flatMap((i) => i.threads).filter((t) => t.resolvable)
   const threadTotals = shown.reduce(
     (t, e) => {
       const x = threadsOf(e)
       return { open: t.open + x.open, resolved: t.resolved + x.resolved }
     },
-    { open: 0, resolved: 0 }
+    { open: conversationThreadList.filter((t) => !t.resolved).length, resolved: conversationThreadList.filter((t) => t.resolved).length }
   )
   const statusCount = (st: 'A' | 'M' | 'D'): number => shown.filter((e) => statusOf(e) === st).length
   // The counts of the Show buttons come from the shown files too.
@@ -411,6 +420,9 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
 
   // ---- keyboard in the file tree ----
   const [focusKey, setFocusKey] = useState<string | null>(null)
+  // The change request whose conversation shows: the one picked in the tree. Picking a file hides it. The stacked view shows every change request.
+  const [talkMr, setTalkMr] = useState<string | null>(null)
+  useEffect(() => setTalkMr(null), [selected])
   const isOpenNode = (n: TreeNode): boolean => filter.trim() !== '' || !closed.has(n.key) // a typed filter opens every folder
   /** The rows that show now, from top to bottom, with the key of the parent of each. */
   const flat = useMemo(() => {
@@ -501,7 +513,10 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
             data-treekey={n.key}
             style={pad}
             title={n.tip}
-            onClick={() => setSelected(n.entry!.id)}
+            onClick={() => {
+              setSelected(n.entry!.id)
+              setTalkMr(null)
+            }}
             data-testid={`file-${f.path}`}
           >
             <input
@@ -534,6 +549,8 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
         </li>
       )
     }
+    const talk = n.kind === 'group' ? conversationThreads(r.mrByKey(n.key.slice(2))?.snapshot.threads ?? []).filter((t) => t.resolvable) : []
+    const talkOpen = talk.filter((t) => !t.resolved).length
     return (
       <li key={n.key}>
         <div
@@ -541,7 +558,10 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
           data-treekey={n.key}
           style={pad}
           title={n.tip}
-          onClick={() => setFocusKey(n.key)}
+          onClick={() => {
+            setFocusKey(n.key)
+            if (n.kind === 'group' && view === 'mr') setTalkMr(n.key.slice(2))
+          }}
           onDoubleClick={() => toggleNode(n.key)}
         >
           <input
@@ -561,6 +581,15 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
             {n.name}
           </span>
           {n.chip && <span className="statechip small">{n.chip}</span>}
+          {talk.length > 0 && (
+            <span
+              className={`chip ${talkOpen > 0 ? 'openchip' : 'resolved'}`}
+              title={`${talkOpen} open of ${talk.length} thread(s) on the change request`}
+              data-testid="conversation-chip"
+            >
+              💬 {talkOpen}/{talk.length}
+            </span>
+          )}
           <span className="counts">
             <span className="plus">+{add}</span> <span className="minus">−{del}</span>
           </span>
@@ -868,6 +897,13 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
               )
             ) : (
               <div className="filepanel">
+                <ConversationBox
+                  open
+                  items={(view === 'combined' ? conversation : conversation.filter((i) => i.mrKey === talkMr)).map((i) => ({
+                    ...i,
+                    threads: i.threads.filter((t) => commentFilter.size === 0 || commentFilter.has(t.resolved ? 'resolved' : 'open'))
+                  }))}
+                />
                 {current ? (
                   <FileBody
                     key={current.id}

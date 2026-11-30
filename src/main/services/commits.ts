@@ -22,11 +22,11 @@ async function rangeOf(slug: string, mrKey: string): Promise<Result<{ dir: strin
 }
 
 /** The commits of a change that touch a file, oldest first. */
-export async function commitsOfFile(slug: string, mrKey: string, path: string, oldPath: string): Promise<Result<CommitInfo[]>> {
+export async function commitsOfFile(slug: string, mrKey: string, path: string, oldPath: string, upTo?: string): Promise<Result<CommitInfo[]>> {
   const range = await rangeOf(slug, mrKey)
   if (!range.ok) return range
   try {
-    const rows = await commitList(range.value.dir, range.value.base, range.value.head, [...new Set([path, oldPath])])
+    const rows = await commitList(range.value.dir, range.value.base, upTo ?? range.value.head, [...new Set([path, oldPath])])
     return { ok: true, value: rows.map((r) => ({ ...r, short: r.sha.slice(0, 7) })) }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }

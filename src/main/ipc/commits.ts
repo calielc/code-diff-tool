@@ -7,6 +7,16 @@ import { handle } from './guard'
 const base = { slug: z.string().regex(SLUG_RE), mr: z.string().max(500), path: z.string().max(2000), oldPath: z.string().max(2000) }
 
 export function registerCommitHandlers(): void {
-  handle(CH.commitsList, z.object(base), (a) => commitsOfFile(a.slug, a.mr, a.path, a.oldPath))
+  handle(
+    CH.commitsList,
+    z.object({
+      ...base,
+      upTo: z
+        .string()
+        .regex(/^[0-9a-f]{40}$/)
+        .optional()
+    }),
+    (a) => commitsOfFile(a.slug, a.mr, a.path, a.oldPath, a.upTo)
+  )
   handle(CH.commitsFile, z.object({ ...base, sha: z.string().regex(/^[0-9a-f]{40}$/) }), (a) => fileAtCommit(a.slug, a.mr, a.sha, a.path, a.oldPath))
 }

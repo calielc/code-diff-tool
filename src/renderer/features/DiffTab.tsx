@@ -25,7 +25,7 @@ import { useFileHighlight } from '../highlight/useFileHighlight'
 import { useReview } from './review-context'
 import { SubmitDialog, reviewable } from './SubmitDialog'
 import { viewedId } from '@shared/sections'
-import { linkedViewedIds, stackedId, type LinkedPart } from '@shared/viewed-links'
+import { fingerprintOf, linkedViewedIds, stackedId, type LinkedPart } from '@shared/viewed-links'
 import { SectionsStatus, SectionsView } from './SectionsView'
 import { intraMapOf } from './intra-marks'
 import { LineChat } from './LineChat'
@@ -197,6 +197,12 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
   const [level, setLevel] = usePref<LevelName>(GLOBAL, 'noise', (v) => parseChoice(v, ['raw', 'basic', 'strict'], 'strict'))
   const [filter, setFilter] = usePref(scope, key('filter'), (v) => parseText(v, ''))
   const [selected, setSelected] = useState<string | null>(null)
+  // The folder, repo or change request picked in the tree: the panel then shows all its files one after the other. A picked file shows alone.
+  const [spanKey, setSpanKey] = useState<string | null>(null)
+  const selectFile = (id: string): void => {
+    setSpanKey(null)
+    setSelected(id)
+  }
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const [showGenerated, setShowGenerated] = useState<Set<string>>(new Set())
   const { viewed, setViewed } = r
@@ -386,7 +392,7 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
     const entry = entriesOf(result, 'mr').find((e) => e.mrKey === n.mr && (e.file.path === n.path || e.file.oldPath === n.path))
     if (!entry) return
     if (n.line !== null && !entry.file.levels[level].hunks.flat().some((l) => l.n === n.line)) setLevel('raw')
-    setSelected(entry.id)
+    selectFile(entry.id)
     setFocusLine(n.line)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r.nav?.nonce])
@@ -401,6 +407,55 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
     setViewed((old) => new Set([...old, ...ids]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r.viewedRequest?.nonce])
+  // A viewed mark on the file at HEAD belongs to the diff the reviewer saw. When new commits change the file, the mark goes away, and the commits that the reviewer had seen stay viewed one by one.
+  const [unmarked, setUnmarked] = useState<string | null>(null)
+  useEffect(() => {
+    if (!unmarked) return
+    const t = setTimeout(() => setUnmarked(null), 10_000)
+    return () => clearTimeout(t)
+  }, [unmarked])
+  const unmarking = useRef(new Set<string>())
+  useEffect(() => {
+    if (props.mode === 'summarised') return
+    const entries = new Map<string, Entry>()
+    for (const e of [...entriesOf(result, 'mr'), ...entriesOf(result, 'combined')]) entries.set(e.id, e)
+    const storeKey = `codediff:viewed-at:${r.slug}`
+    let known: Record<string, { fp: string; head: string }> = {}
+    try {
+      known = JSON.parse(localStorage.getItem(storeKey) ?? '{}') as typeof known
+    } catch {
+      /* storage can be blocked */
+    }
+    const next: typeof known = {}
+    const stale: { id: string; entry: Entry; head: string }[] = []
+    for (const id of viewed) {
+      const entry = entries.get(id)
+      if (!entry) {
+        if (known[id]) next[id] = known[id] // a commit mark, or a file that this build does not hold
+        continue
+      }
+      const now = { fp: fingerprintOf(entry.file), head: entry.chatSha }
+      if (!known[id] || known[id].fp === now.fp) next[id] = known[id] ?? now
+      else if (!unmarking.current.has(id)) stale.push({ id, entry, head: known[id].head })
+    }
+    save(storeKey, next)
+    if (stale.length === 0) return
+    stale.forEach((s) => unmarking.current.add(s.id))
+    void Promise.all(
+      stale.map(async (s) => {
+        if (!s.entry.mrKey || !s.head) return []
+        const seen = await api.commits.list({ slug: r.slug, mr: s.entry.mrKey, path: s.entry.file.path, oldPath: s.entry.file.oldPath, upTo: s.head })
+        return seen.ok ? seen.value.map((c) => `${s.id}@${c.sha}`) : []
+      })
+    ).then((kept) => {
+      stale.forEach((s) => unmarking.current.delete(s.id))
+      const gone = new Set(stale.map((s) => s.id))
+      setViewed((old) => new Set([...[...old].filter((id) => !gone.has(id)), ...kept.flat()]))
+      setUnmarked(
+        `${gone.size} ${gone.size === 1 ? 'file changed' : 'files changed'} after you viewed ${gone.size === 1 ? 'it' : 'them'}. The commits you had seen stay viewed.`
+      )
+    })
+  }, [result, viewed]) // eslint-disable-line react-hooks/exhaustive-deps
   const doneCount = shown.filter((e) => viewed.has(e.id)).length
   const draftCount = Object.keys(r.drafts).length
   const canReview = reviewable(result.mrs, r.viewer)
@@ -420,9 +475,28 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
 
   // ---- keyboard in the file tree ----
   const [focusKey, setFocusKey] = useState<string | null>(null)
-  // The change request whose conversation shows: the one picked in the tree. Picking a file hides it. The stacked view shows every change request.
-  const [talkMr, setTalkMr] = useState<string | null>(null)
-  useEffect(() => setTalkMr(null), [selected])
+  const spanNode = useMemo(() => {
+    const find = (nodes: TreeNode[]): TreeNode | null => {
+      for (const n of nodes) {
+        if (n.key === spanKey) return n
+        const inside = find(n.children)
+        if (inside) return inside
+      }
+      return null
+    }
+    return spanKey ? find(tree) : null
+  }, [tree, spanKey])
+  useEffect(() => {
+    if (spanKey && !spanNode) setSpanKey(null)
+  }, [spanKey, spanNode])
+  const spanEntries = useMemo(() => (spanNode ? filesOf(spanNode) : []), [spanNode])
+  const openSpan = (n: TreeNode): void => {
+    const first = filesOf(n)[0]
+    if (!first) return
+    setSpanKey(n.key)
+    setSelected(first.id)
+    document.querySelector('.rightscroll')?.scrollTo({ top: 0 })
+  }
   const isOpenNode = (n: TreeNode): boolean => filter.trim() !== '' || !closed.has(n.key) // a typed filter opens every folder
   /** The rows that show now, from top to bottom, with the key of the parent of each. */
   const flat = useMemo(() => {
@@ -439,11 +513,15 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
   // The focus follows the open file, so a click, Previous and Next keep it in step
   useEffect(() => {
     const at = flat.find((x) => x.node.entry?.id === selected)
-    if (at) setFocusKey(at.node.key)
-  }, [selected, flat])
+    if (!at) return
+    // With a folder or a change request picked, its row keeps the selection and the file at the top of the panel only gets a soft mark.
+    if (spanKey) requestAnimationFrame(() => document.querySelector(`[data-treekey="${CSS.escape(at.node.key)}"]`)?.scrollIntoView({ block: 'nearest' }))
+    else setFocusKey(at.node.key)
+  }, [selected, flat, spanKey])
   const focusRow = (x: { node: TreeNode }): void => {
     setFocusKey(x.node.key)
-    if (x.node.kind === 'file' && x.node.entry) setSelected(x.node.entry.id)
+    if (x.node.kind === 'file' && x.node.entry) selectFile(x.node.entry.id)
+    else openSpan(x.node)
     requestAnimationFrame(() => document.querySelector(`[data-treekey="${CSS.escape(x.node.key)}"]`)?.scrollIntoView({ block: 'nearest' }))
   }
   const setOpen = (keys: string[], open: boolean): void =>
@@ -509,14 +587,11 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
       return (
         <li key={n.key}>
           <div
-            className={`trow file ${n.entry.id === selected ? 'current' : ''} ${viewed.has(n.entry.id) ? 'viewed' : ''}`}
+            className={`trow file ${n.entry.id === selected ? (spanKey ? 'soft' : 'current') : ''} ${viewed.has(n.entry.id) ? 'viewed' : ''}`}
             data-treekey={n.key}
             style={pad}
             title={n.tip}
-            onClick={() => {
-              setSelected(n.entry!.id)
-              setTalkMr(null)
-            }}
+            onClick={() => selectFile(n.entry!.id)}
             data-testid={`file-${f.path}`}
           >
             <input
@@ -560,7 +635,7 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
           title={n.tip}
           onClick={() => {
             setFocusKey(n.key)
-            if (n.kind === 'group' && view === 'mr') setTalkMr(n.key.slice(2))
+            openSpan(n)
           }}
           onDoubleClick={() => toggleNode(n.key)}
         >
@@ -619,9 +694,11 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
     (to: { entry: Entry; ancestors: string[] } | undefined) => {
       if (!to) return
       setClosed((c) => (to.ancestors.some((k) => c.has(k)) ? new Set([...c].filter((k) => !to.ancestors.includes(k))) : c))
-      setSelected(to.entry.id)
+      if (spanKey && spanEntries.some((e) => e.id === to.entry.id)) {
+        document.querySelector(`[data-entry="${CSS.escape(to.entry.id)}"]`)?.scrollIntoView({ block: 'start' })
+      } else selectFile(to.entry.id)
     },
-    [setClosed]
+    [setClosed, spanKey, spanEntries]
   )
   const move = useCallback(
     (delta: number) => {
@@ -644,6 +721,29 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [view])
+  // With many files in the panel, the file at the top is the open one: the tree, the chat and the v key follow it.
+  useEffect(() => {
+    const box = document.querySelector('.rightscroll')
+    if (!spanKey || !box) return
+    let frame = 0
+    const on = (): void => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const top = box.getBoundingClientRect().top
+        let anchor: string | null = null
+        for (const el of box.querySelectorAll<HTMLElement>('[data-entry]')) {
+          if (el.getBoundingClientRect().top > top + 4) break
+          anchor = el.dataset.entry ?? null
+        }
+        if (anchor) setSelected(anchor)
+      })
+    }
+    box.addEventListener('scroll', on)
+    return () => {
+      cancelAnimationFrame(frame)
+      box.removeEventListener('scroll', on)
+    }
+  }, [spanKey])
   /** Scroll to the next or the previous comment card in the open file. */
   const walk = useCallback((dir: 1 | -1) => {
     const box = document.querySelector('.rightscroll')
@@ -676,6 +776,12 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
     return () => window.removeEventListener('keydown', on)
   }, [move, walk, goTo, orderedFiles, current, viewed, commit, view]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const threadItems = (
+    view === 'combined' ? conversation : spanNode?.kind === 'group' ? conversation.filter((i) => i.mrKey === spanNode.key.slice(2)) : []
+  ).map((i) => ({
+    ...i,
+    threads: i.threads.filter((t) => commentFilter.size === 0 || commentFilter.has(t.resolved ? 'resolved' : 'open'))
+  }))
   const partsBadge = result.combined.length > 0 && new Set(result.combined.map((p) => p.repo)).size < result.combined.length
   const combinedTip = !hasCombined
     ? 'Stacked needs 2+ change requests in the same repository'
@@ -897,14 +1003,32 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
               )
             ) : (
               <div className="filepanel">
-                <ConversationBox
-                  open
-                  items={(view === 'combined' ? conversation : conversation.filter((i) => i.mrKey === talkMr)).map((i) => ({
-                    ...i,
-                    threads: i.threads.filter((t) => commentFilter.size === 0 || commentFilter.has(t.resolved ? 'resolved' : 'open'))
-                  }))}
-                />
-                {current ? (
+                <ConversationBox open items={threadItems} />
+                {threadItems.some((t) => t.threads.length > 0) && spanEntries.length > 0 && <div className="filesplit" />}
+                {spanNode && spanEntries.length > 0 ? (
+                  spanEntries.map((e, i) => (
+                    <LazyFile
+                      key={e.id}
+                      id={e.id}
+                      estimate={e.file.levels[level].hunks.flat().length * 20 + 80}
+                      first={i === 0 && !threadItems.some((t) => t.threads.length > 0)}
+                    >
+                      <FileBody
+                        entry={e}
+                        level={level}
+                        generatedShown={showGenerated.has(e.id)}
+                        onShowGenerated={() => setShowGenerated((s) => new Set(s).add(e.id))}
+                        viewed={viewed.has(e.id)}
+                        onViewed={(on) => toggleViewed([e], on)}
+                        focusLine={e.id === current?.id ? focusLine : null}
+                        layout={layout}
+                        commentFilter={commentFilter}
+                        commit={commitSel?.id === e.id ? commitSel.sha : null}
+                        onCommit={(sha) => setCommitSel(sha ? { id: e.id, sha } : null)}
+                      />
+                    </LazyFile>
+                  ))
+                ) : current ? (
                   <FileBody
                     key={current.id}
                     entry={current}
@@ -929,9 +1053,10 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
           </div>
           <div className="reviewbar" data-testid="review-bar">
             <span className="muted small grow" data-testid="review-bar-text">
-              {draftCount > 0
-                ? `${draftCount} ${draftCount === 1 ? 'draft' : 'drafts'} not posted yet. Post or delete each one.`
-                : 'Hover a line and press + to comment. A comment is posted at once.'}
+              {unmarked ??
+                (draftCount > 0
+                  ? `${draftCount} ${draftCount === 1 ? 'draft' : 'drafts'} not posted yet. Post or delete each one.`
+                  : 'Hover a line and press + to comment. A comment is posted at once.')}
             </span>
             <button data-testid="prev-file" disabled={visible.length < 2 || view === 'summarised'} onClick={() => move(-1)}>
               Previous <kbd>p</kbd>
@@ -970,6 +1095,34 @@ interface Target {
   oldLine: number | null
   newLine: number | null
   diffRefs: DiffRefs
+}
+
+/** One file of a long list. It shows its diff only while it is near the window, so a big folder does not draw every file at once. */
+function LazyFile(props: { id: string; estimate: number; first: boolean; children: React.ReactNode }): React.JSX.Element {
+  const box = useRef<HTMLDivElement>(null)
+  const height = useRef(props.estimate)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const io = new IntersectionObserver(
+      ([hit]) => {
+        if (!hit.isIntersecting) height.current = el.offsetHeight
+        setNear(hit.isIntersecting)
+      },
+      { root: el.closest('.rightscroll'), rootMargin: '1200px 0px' }
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return (
+    <>
+      {!props.first && <div className="filesplit" />}
+      <div ref={box} className="spanfile" data-entry={props.id} style={near ? undefined : { minHeight: height.current }}>
+        {near && props.children}
+      </div>
+    </>
+  )
 }
 
 function FileBody(props: {

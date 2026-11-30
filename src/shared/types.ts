@@ -185,8 +185,8 @@ export interface CodeDiffApi {
     onSet(cb: (id: string) => void): () => void
   }
   commits: {
-    /** The commits of a change that touch a file, oldest first. */
-    list(a: { slug: string; mr: string; path: string; oldPath: string }): Promise<Result<CommitInfo[]>>
+    /** The commits of a change that touch a file, oldest first. `upTo` stops at an older head of the change. */
+    list(a: { slug: string; mr: string; path: string; oldPath: string; upTo?: string }): Promise<Result<CommitInfo[]>>
     /** The file as one commit of the change changed it. */
     file(a: { slug: string; mr: string; path: string; oldPath: string; sha: string }): Promise<Result<FileObject>>
   }

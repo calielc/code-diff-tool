@@ -25,7 +25,7 @@ import { useFileHighlight } from '../highlight/useFileHighlight'
 import { useReview } from './review-context'
 import { SubmitDialog, reviewable } from './SubmitDialog'
 import { viewedId } from '@shared/sections'
-import { linkedViewedIds, stackedId, type LinkedPart } from '@shared/viewed-links'
+import { fingerprintOf, linkedViewedIds, stackedId, type LinkedPart } from '@shared/viewed-links'
 import { SectionsStatus, SectionsView } from './SectionsView'
 import { intraMapOf } from './intra-marks'
 import { LineChat } from './LineChat'
@@ -407,6 +407,55 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
     setViewed((old) => new Set([...old, ...ids]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r.viewedRequest?.nonce])
+  // A viewed mark on the file at HEAD belongs to the diff the reviewer saw. When new commits change the file, the mark goes away, and the commits that the reviewer had seen stay viewed one by one.
+  const [unmarked, setUnmarked] = useState<string | null>(null)
+  useEffect(() => {
+    if (!unmarked) return
+    const t = setTimeout(() => setUnmarked(null), 10_000)
+    return () => clearTimeout(t)
+  }, [unmarked])
+  const unmarking = useRef(new Set<string>())
+  useEffect(() => {
+    if (props.mode === 'summarised') return
+    const entries = new Map<string, Entry>()
+    for (const e of [...entriesOf(result, 'mr'), ...entriesOf(result, 'combined')]) entries.set(e.id, e)
+    const storeKey = `codediff:viewed-at:${r.slug}`
+    let known: Record<string, { fp: string; head: string }> = {}
+    try {
+      known = JSON.parse(localStorage.getItem(storeKey) ?? '{}') as typeof known
+    } catch {
+      /* storage can be blocked */
+    }
+    const next: typeof known = {}
+    const stale: { id: string; entry: Entry; head: string }[] = []
+    for (const id of viewed) {
+      const entry = entries.get(id)
+      if (!entry) {
+        if (known[id]) next[id] = known[id] // a commit mark, or a file that this build does not hold
+        continue
+      }
+      const now = { fp: fingerprintOf(entry.file), head: entry.chatSha }
+      if (!known[id] || known[id].fp === now.fp) next[id] = known[id] ?? now
+      else if (!unmarking.current.has(id)) stale.push({ id, entry, head: known[id].head })
+    }
+    save(storeKey, next)
+    if (stale.length === 0) return
+    stale.forEach((s) => unmarking.current.add(s.id))
+    void Promise.all(
+      stale.map(async (s) => {
+        if (!s.entry.mrKey || !s.head) return []
+        const seen = await api.commits.list({ slug: r.slug, mr: s.entry.mrKey, path: s.entry.file.path, oldPath: s.entry.file.oldPath, upTo: s.head })
+        return seen.ok ? seen.value.map((c) => `${s.id}@${c.sha}`) : []
+      })
+    ).then((kept) => {
+      stale.forEach((s) => unmarking.current.delete(s.id))
+      const gone = new Set(stale.map((s) => s.id))
+      setViewed((old) => new Set([...[...old].filter((id) => !gone.has(id)), ...kept.flat()]))
+      setUnmarked(
+        `${gone.size} ${gone.size === 1 ? 'file changed' : 'files changed'} after you viewed ${gone.size === 1 ? 'it' : 'them'}. The commits you had seen stay viewed.`
+      )
+    })
+  }, [result, viewed]) // eslint-disable-line react-hooks/exhaustive-deps
   const doneCount = shown.filter((e) => viewed.has(e.id)).length
   const draftCount = Object.keys(r.drafts).length
   const canReview = reviewable(result.mrs, r.viewer)
@@ -1004,9 +1053,10 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
           </div>
           <div className="reviewbar" data-testid="review-bar">
             <span className="muted small grow" data-testid="review-bar-text">
-              {draftCount > 0
-                ? `${draftCount} ${draftCount === 1 ? 'draft' : 'drafts'} not posted yet. Post or delete each one.`
-                : 'Hover a line and press + to comment. A comment is posted at once.'}
+              {unmarked ??
+                (draftCount > 0
+                  ? `${draftCount} ${draftCount === 1 ? 'draft' : 'drafts'} not posted yet. Post or delete each one.`
+                  : 'Hover a line and press + to comment. A comment is posted at once.')}
             </span>
             <button data-testid="prev-file" disabled={visible.length < 2 || view === 'summarised'} onClick={() => move(-1)}>
               Previous <kbd>p</kbd>

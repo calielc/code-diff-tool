@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, realpath, lstat, rename, rm, stat, writeFile 
 import { dirname, join, sep } from 'node:path'
 import { z } from 'zod'
 import type { ChangeRef } from '@shared/provider'
-import { changeKey } from '@shared/provider'
+import { changeKey, localChangeLine } from '@shared/provider'
 import {
   MAX_ISSUES,
   MAX_URLS,
@@ -16,7 +16,9 @@ import {
   type CheckResult,
   type CheckedMr,
   type ReviewFile,
-  type ReviewSummary
+  type ReviewSummary,
+  reviewMrOf,
+  parseIssueKey
 } from '@shared/review'
 import type { Result } from '@shared/types'
 import { readInfo } from '../clients/forge'
@@ -40,10 +42,13 @@ const reviewSchema = z.object({
   title: z.string().optional(),
   mrs: z.array(
     z.object({
-      provider: z.enum(['gitlab', 'github']).default('gitlab'),
+      provider: z.enum(['gitlab', 'github', 'local']).default('gitlab'),
       host: z.string().default('gitlab.com'),
       projectPath: z.string(),
-      iid: z.number().int().positive()
+      iid: z.number().int().positive(),
+      branch: z.string().optional(),
+      base: z.string().optional(),
+      uncommitted: z.boolean().optional()
     })
   ),
   skipped: z.array(z.object({ key: z.string(), url: z.string(), title: z.string(), reason: z.string() })).default([]),
@@ -104,10 +109,24 @@ export async function listReviews(root: string, recent: { slug: string; openedAt
   return out
 }
 
+/** The local changes of a review that exists keep their numbers. A new one takes the next free number. */
+async function keepLocalNumbers(root: string, slug: string, refs: ChangeRef[]): Promise<ChangeRef[]> {
+  const existing = await readReviewFile(root, slug)
+  const held = existing.ok ? existing.value.mrs.filter((m) => m.provider === 'local') : []
+  const idOf = (r: { project: string; branch?: string }): string => `${r.project}|${r.branch ?? ''}`
+  const known = new Map(held.map((m) => [idOf({ project: m.projectPath, branch: m.branch }), m.iid]))
+  let last = Math.max(0, ...held.map((m) => m.iid))
+  return refs.map((r) => (r.provider === 'local' ? { ...r, iid: known.get(idOf(r)) ?? ++last } : r))
+}
+
 export interface CheckInput {
   urls: string
   issues: string
   slug: string
+  /** The number of the first local change in the box. Adding to a review continues after the local changes it holds. */
+  firstLocalIid?: number
+  /** Editing a review that exists: a local change that it holds keeps its number, so its marks and drafts stay. */
+  edit?: boolean
 }
 
 /**
@@ -115,7 +134,8 @@ export interface CheckInput {
  * A failed read stops the check with `<url>: <message>`.
  */
 export async function checkReview(root: string, input: CheckInput, onProgress?: (done: number, total: number) => void): Promise<Result<CheckResult>> {
-  const urls = parseUrlBox(input.urls)
+  const urls = parseUrlBox(input.urls, input.firstLocalIid)
+  if (input.edit) urls.refs = await keepLocalNumbers(root, input.slug, urls.refs)
   const issues = parseIssueBox(input.issues)
   if (urls.refs.length === 0 && urls.errors.length === 0) return { ok: false, error: 'Enter at least one change request URL.' }
   if (urls.errors.length > 0) return { ok: false, error: urls.errors[0].message }
@@ -156,11 +176,14 @@ export async function checkReview(root: string, input: CheckInput, onProgress?: 
   return { ok: true, value: { mrs, slugExists: await exists(join(reviewDir(root, input.slug), 'review.json')) } }
 }
 
-const urlOf = (r: ChangeRef): string => `https://${r.host}/${r.project}${r.provider === 'gitlab' ? '/-/merge_requests/' : '/pull/'}${r.iid}`
+const urlOf = (r: ChangeRef): string =>
+  r.provider === 'local' ? localChangeLine(r) : `https://${r.host}/${r.project}${r.provider === 'gitlab' ? '/-/merge_requests/' : '/pull/'}${r.iid}`
 
 export interface CreateInput extends CheckInput {
   title: string
   overwrite: boolean
+  /** Editing: the spec files that leave the review. */
+  dropFiles?: string[]
 }
 
 /** Step 2: write review.json and nothing else (file 00 section 3.3.6). Comments, sections and Claude results of an old review stay. */
@@ -168,10 +191,15 @@ export async function createReview(root: string, input: CreateInput): Promise<Re
   const checked = await checkReview(root, input)
   if (!checked.ok) return checked
   if (checked.value.slugExists && !input.overwrite) return { ok: false, error: `A review named "${input.slug}" exists.` }
-  const issues = parseIssueBox(input.issues).keys
+  const held = input.edit ? await readReviewFile(root, input.slug) : null
+  // A spec file is an issue that is not a Jira key. The box does not show it, so an edit keeps it.
+  const issues = [
+    ...parseIssueBox(input.issues).keys,
+    ...(held?.ok ? held.value.issues.filter((k) => parseIssueKey(k) === null && !(input.dropFiles ?? []).includes(k)) : [])
+  ]
   const file: ReviewFile = {
     title: input.title.trim() || input.slug,
-    mrs: checked.value.mrs.filter((m) => !m.skipped).map((m) => ({ provider: m.ref.provider, host: m.ref.host, projectPath: m.ref.project, iid: m.ref.iid })),
+    mrs: checked.value.mrs.filter((m) => !m.skipped).map((m) => reviewMrOf(m.ref)),
     skipped: checked.value.mrs.filter((m) => m.skipped).map((m) => ({ key: m.key, url: m.url, title: m.title, reason: m.skipped as string })),
     issues
   }
@@ -189,23 +217,27 @@ export interface AddToInput {
 export async function addToReview(root: string, input: AddToInput): Promise<Result<{ slug: string; addedChanges: number; addedIssues: number }>> {
   const existing = await readReviewFile(root, input.slug)
   if (!existing.ok) return existing
-  const urls = parseUrlBox(input.urls)
+  const firstLocalIid = Math.max(0, ...existing.value.mrs.filter((m) => m.provider === 'local').map((m) => m.iid)) + 1
+  const urls = parseUrlBox(input.urls, firstLocalIid)
   const issues = parseIssueBox(input.issues)
   if (urls.errors.length > 0) return { ok: false, error: urls.errors[0].message }
   if (issues.errors.length > 0) return { ok: false, error: issues.errors[0] }
-  if (urls.refs.length === 0 && issues.keys.length === 0) return { ok: false, error: 'Nothing to add: give a change request URL or an issue key.' }
+  if (urls.refs.length === 0 && issues.keys.length === 0)
+    return { ok: false, error: 'Nothing to add: give a change request URL, a folder path or an issue key.' }
   const file: ReviewFile = { ...existing.value, mrs: [...existing.value.mrs], skipped: [...existing.value.skipped], issues: [...existing.value.issues] }
-  const same = (a: { host: string; projectPath: string; iid: number }, b: ChangeRef): boolean =>
-    a.host === b.host && a.projectPath === b.project && a.iid === b.iid
+  const same = (a: ReviewFile['mrs'][number], b: ChangeRef): boolean =>
+    a.provider === 'local'
+      ? b.provider === 'local' && a.projectPath === b.project && a.branch === b.branch && a.base === b.base
+      : a.host === b.host && a.projectPath === b.project && a.iid === b.iid
   const fresh = urls.refs.filter((r) => !file.mrs.some((m) => same(m, r)))
   let addedChanges = 0
   if (fresh.length > 0) {
-    const checked = await checkReview(root, { urls: fresh.map(urlOf).join('\n'), issues: '', slug: input.slug })
+    const checked = await checkReview(root, { urls: fresh.map(urlOf).join('\n'), issues: '', slug: input.slug, firstLocalIid })
     if (!checked.ok) return checked
     for (const m of checked.value.mrs) {
       if (m.skipped) file.skipped.push({ key: m.key, url: m.url, title: m.title, reason: m.skipped })
       else {
-        file.mrs.push({ provider: m.ref.provider, host: m.ref.host, projectPath: m.ref.project, iid: m.ref.iid })
+        file.mrs.push(reviewMrOf(m.ref))
         addedChanges++
       }
     }

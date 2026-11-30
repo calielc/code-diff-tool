@@ -172,6 +172,10 @@ export async function submitReview(input: SubmitInput, refs: Map<string, ChangeR
   for (const key of keys) {
     const ref = refs.get(key)
     if (!ref) continue
+    if (ref.provider === 'local') {
+      errors[key] = 'A local change has no forge to submit to.'
+      continue
+    }
     const opts = {
       approve: input.approve.includes(key),
       unapprove: input.unapprove.includes(key),

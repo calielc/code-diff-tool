@@ -1,4 +1,5 @@
 import type { ChangeRef, ChangeSnapshot } from '@shared/provider'
+import { changeRefOf } from '@shared/review'
 import { summariseStatus, type ReviewStatus } from '@shared/review-status'
 import { readSnapshot } from '../clients/forge'
 import { limited } from '../clients/limit'
@@ -9,7 +10,7 @@ const FRESH_MS = 30_000
 const reads = new Map<string, { at: number; answer: Promise<ChangeSnapshot | null> }>()
 
 function readChange(ref: ChangeRef, force: boolean): Promise<ChangeSnapshot | null> {
-  const key = `${ref.provider} ${ref.host} ${ref.project} ${ref.iid}`
+  const key = `${ref.provider} ${ref.host} ${ref.project} ${ref.iid} ${ref.branch ?? ''} ${ref.base ?? ''} ${ref.uncommitted ?? false}`
   const known = reads.get(key)
   if (!force && known && Date.now() - known.at < FRESH_MS) return known.answer
   const answer = limited(() => readSnapshot(ref)).catch(() => null)
@@ -21,8 +22,6 @@ function readChange(ref: ChangeRef, force: boolean): Promise<ChangeSnapshot | nu
 export async function reviewStatus(root: string, slug: string, force = false): Promise<ReviewStatus | null> {
   const review = await readReviewFile(root, slug)
   if (!review.ok) return null
-  const snapshots = await Promise.all(
-    review.value.mrs.map((m) => readChange({ provider: m.provider, host: m.host, project: m.projectPath, iid: m.iid }, force))
-  )
+  const snapshots = await Promise.all(review.value.mrs.map((m) => readChange(changeRefOf(m), force)))
   return summariseStatus(snapshots)
 }

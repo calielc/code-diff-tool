@@ -14,6 +14,8 @@ export interface RunOptions {
   /** Stdout cap in bytes. Default 64 MB (file 05 section 5.4). */
   maxOutputBytes?: number
   input?: string
+  /** Variables added to the environment of the program. */
+  env?: Record<string, string>
 }
 
 export interface RunResult {
@@ -108,6 +110,7 @@ export function run(command: string, args: string[], opts: RunOptions = {}): Pro
 
     const child = spawn(resolved.command, resolved.args, {
       cwd: opts.cwd,
+      env: opts.env ? { ...process.env, ...opts.env } : undefined,
       shell: false,
       windowsHide: true,
       detached: process.platform !== 'win32',

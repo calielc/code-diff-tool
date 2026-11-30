@@ -209,7 +209,7 @@ test('the table has the columns, summary, stack pills, your review cells and the
 
   // The summary counts every MR, the filters hide only the closed one, and 3 open MRs can be approved (one is the viewer's own).
   const summary = page.getByTestId('mrs-summary')
-  await expect(summary).toContainText('Change requests')
+  await expect(summary).toContainText('Remote changes')
   await expect(summary).toContainText('1 draft · 5 open · 1 merged · 1 closed, 1 hidden')
   await expect(summary).toContainText('3 you can approve')
 

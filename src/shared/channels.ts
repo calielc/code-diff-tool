@@ -4,6 +4,8 @@ export const CH = {
   getState: 'app:getState',
   findRootCandidate: 'app:findRootCandidate',
   chooseRoot: 'app:chooseRoot',
+  localPick: 'local:pick',
+  localInspect: 'local:inspect',
   setRoot: 'app:setRoot',
   copyText: 'app:copyText',
   openExternal: 'app:openExternal',

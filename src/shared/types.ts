@@ -5,6 +5,7 @@ import type { SectionsState } from './sections'
 import type { LaunchRequest } from './launch'
 import type { MineResult, MineScope } from './my-changes'
 import type { CommitInfo } from './commits'
+import type { LocalRepoInfo } from './local'
 import type { FileObject } from './diff'
 import type { AiStateView } from './ai'
 import type { PendingComment, SubmitInput, ThreadsAnswer, UrlSubmitInput } from './comments'
@@ -73,6 +74,12 @@ export interface CodeDiffApi {
     chooseRoot(): Promise<Result<string> | null>
     setRoot(path: string): Promise<Result<string>>
   }
+  local: {
+    /** Open the folder dialog and read the repo of the folder: its worktrees and branches. Null when the dialog is canceled. */
+    pick(): Promise<Result<LocalRepoInfo> | null>
+    /** The worktrees and branches of the repo that holds a folder. */
+    inspect(dir: string): Promise<Result<LocalRepoInfo>>
+  }
   people: {
     /** A data URL for each picture url, or null when it is refused or cannot be downloaded. */
     avatars(urls: string[]): Promise<Record<string, string | null>>
@@ -83,7 +90,7 @@ export interface CodeDiffApi {
     list(): Promise<ReviewSummary[]>
     /** The status of one review summed over its changes, read from the forges. Null when nothing could be read. A read that is not forced may use a read of the last 30 seconds. */
     status(slug: string, force?: boolean): Promise<ReviewStatus | null>
-    check(input: { urls: string; issues: string; slug: string }): Promise<Result<CheckResult>>
+    check(input: { urls: string; issues: string; slug: string; edit?: boolean }): Promise<Result<CheckResult>>
     create(input: {
       urls: string
       issues: string
@@ -91,6 +98,8 @@ export interface CodeDiffApi {
       title: string
       overwrite: boolean
       pick?: string
+      edit?: boolean
+      dropFiles?: string[]
     }): Promise<Result<{ slug: string; problems: Record<string, string> }>>
     /** Remember the open time of a review (Last opened column). */
     open(slug: string): Promise<void>

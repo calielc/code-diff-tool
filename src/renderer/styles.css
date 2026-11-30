@@ -953,16 +953,6 @@ tr.extra td {
   padding: 12px 14px 4px;
   margin-top: 12px;
 }
-.addissues {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-top: 12px;
-}
-.addissues input {
-  min-width: 360px;
-}
 td.preview {
   max-width: 520px;
   min-width: 280px;
@@ -1268,4 +1258,83 @@ tr.minegroup button.link {
 .noteedit textarea {
   width: 100%;
   box-sizing: border-box;
+}
+.localpicker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.localgroup {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.localhead,
+.localitem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.localitem label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.localchanges {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.localchanges h3 {
+  margin: 0;
+}
+.localtitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.localchanges {
+  padding: 12px 14px 14px;
+}
+.localhead .path,
+.localitem .path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.localitem {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto auto auto;
+}
+.localhead strong {
+  white-space: nowrap;
+}
+.editreview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+.editreview:hover {
+  background: color-mix(in srgb, var(--accent) 20%, var(--bg));
+}
+.heldspecs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.heldspec {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.heldspec.gone .mono {
+  text-decoration: line-through;
+  opacity: 0.6;
 }

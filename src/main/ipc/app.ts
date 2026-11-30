@@ -3,7 +3,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { CH } from '@shared/channels'
+import type { LocalRepoInfo } from '@shared/local'
 import type { Result } from '@shared/types'
+import { repoFacts } from '../clients/git'
 import { readAppState, writeAppState } from '../services/app-state'
 import { getAvatars } from '../services/avatars'
 import { checkTools, findRootCandidate } from '../services/tools'
@@ -40,6 +42,36 @@ export function registerAppHandlers(): void {
     if (!ok.ok) return ok // shown in red, nothing is saved
     await writeAppState({ workspaceRoot: path })
     return ok
+  })
+
+  handle(CH.localPick, null, async (_a, event): Promise<Result<LocalRepoInfo> | null> => {
+    // Tests choose the folder without the native dialog. The variable is ignored unless CODEDIFF_TEST is 1.
+    const forced = process.env['CODEDIFF_TEST'] === '1' ? process.env['CODEDIFF_TEST_PICK_FOLDER'] : undefined
+    let dir = forced
+    if (!dir) {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const opts = {
+        title: 'Choose a repo or a worktree',
+        defaultPath: (await readAppState()).workspaceRoot ?? homedir(),
+        properties: ['openDirectory' as const]
+      }
+      const picked = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+      if (picked.canceled || !picked.filePaths[0]) return null
+      dir = picked.filePaths[0]
+    }
+    try {
+      return { ok: true, value: await repoFacts(dir) }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
+  })
+
+  handle(CH.localInspect, z.string().min(1).max(4000), async (dir): Promise<Result<LocalRepoInfo>> => {
+    try {
+      return { ok: true, value: await repoFacts(dir) }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
   })
 
   handle(CH.setRoot, z.string().min(1), async (path): Promise<Result<string>> => {

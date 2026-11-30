@@ -1,3 +1,4 @@
+import type { FileObject } from './diff'
 import { viewedId } from './sections'
 
 export interface LinkedEntry {
@@ -31,4 +32,22 @@ export function linkedViewedIds(entry: LinkedEntry, on: boolean, parts: LinkedPa
   }
   const mrKey = entry.mrKey
   return [entry.id, ...parts.filter((p) => p.mrs.includes(mrKey)).map((p) => stackedId(p.id, entry.path))]
+}
+
+/** A short string that changes when the diff of the file changes, so a viewed mark can tell that its file moved on. Line numbers are left out on purpose. */
+export function fingerprintOf(file: FileObject): string {
+  let h = 5381
+  const mix = (text: string): void => {
+    for (let i = 0; i < text.length; i++) {
+      h = ((h << 5) + h + text.charCodeAt(i)) | 0
+    }
+  }
+  mix(`${file.status}|${file.path}|${file.oldPath}`)
+  for (const hunk of file.levels.raw.hunks) {
+    for (const line of hunk) {
+      mix(line.t + line.x + '\n')
+    }
+    mix('\u0000')
+  }
+  return `${file.levels.raw.add}/${file.levels.raw.del}/${(h >>> 0).toString(36)}`
 }

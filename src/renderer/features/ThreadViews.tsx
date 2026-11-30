@@ -90,8 +90,10 @@ export function ThreadCard(props: { mrKey: string; thread: Thread; mrOpen: boole
   const r = useReview()
   const { thread } = props
   const [open, setOpen] = useState(!thread.resolved) // a resolved thread starts closed
-  const [busy, setBusy] = useState<null | 'resolve' | 'delete'>(null)
+  const [busy, setBusy] = useState<null | 'resolve' | 'delete' | 'edit'>(null)
   const [confirm, setConfirm] = useState(false)
+  // The note that the viewer is editing, with the text so far.
+  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const first = thread.notes[0]
@@ -108,6 +110,16 @@ export function ThreadCard(props: { mrKey: string; thread: Thread; mrOpen: boole
     if (err) return setError(err)
     r.setThreadResolved(props.mrKey, thread.id, next)
     setOpen(!next) // a resolved thread folds, a reopened one opens
+  }
+
+  const saveEdit = async (): Promise<void> => {
+    if (!editing || editing.text.trim() === '') return
+    setBusy('edit')
+    setError(null)
+    const err = await r.editNote(props.mrKey, editing.id, editing.text)
+    setBusy(null)
+    if (err) return setError(`Not saved: ${err}`)
+    setEditing(null)
   }
 
   const del = async (): Promise<void> => {
@@ -141,8 +153,39 @@ export function ThreadCard(props: { mrKey: string; thread: Thread; mrOpen: boole
               <div className="notehead">
                 <Avatar user={n.author} people={r.people} viewer={r.viewer} />
                 <span className="muted small">{formatDate(n.createdAt)}</span>
+                {n.author === r.viewer && editing?.id !== n.id && (
+                  <button className="link small" disabled={busy !== null} onClick={() => setEditing({ id: n.id, text: n.body })}>
+                    Edit
+                  </button>
+                )}
               </div>
-              <Markdown text={n.body} />
+              {editing?.id === n.id ? (
+                <div className="noteedit">
+                  <textarea
+                    autoFocus
+                    rows={4}
+                    aria-label="Edit your comment"
+                    value={editing.text}
+                    onChange={(e) => setEditing({ id: n.id, text: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.stopPropagation()
+                        setEditing(null)
+                      } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void saveEdit()
+                    }}
+                  />
+                  <div className="threadfoot">
+                    <button className="primary" disabled={busy !== null || editing.text.trim() === ''} onClick={() => void saveEdit()}>
+                      {busy === 'edit' ? 'Saving…' : 'Save'}
+                    </button>
+                    <button disabled={busy !== null} onClick={() => setEditing(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <Markdown text={n.body} />
+              )}
             </div>
           ))}
           <div className="threadfoot">

@@ -36,7 +36,10 @@ const api: CodeDiffApi = {
     remove: (slug, id) => ipcRenderer.invoke(CH.commentsRemove, { slug, id }),
     post: (slug, comment, draft) => ipcRenderer.invoke(CH.commentsPost, { slug, comment, draft })
   },
-  notes: { delete: (slug, mr, noteId) => ipcRenderer.invoke(CH.notesDelete, { slug, mr, noteId }) },
+  notes: {
+    delete: (slug, mr, noteId) => ipcRenderer.invoke(CH.notesDelete, { slug, mr, noteId }),
+    edit: (slug, mr, noteId, body) => ipcRenderer.invoke(CH.notesEdit, { slug, mr, noteId, body })
+  },
   threads: {
     resolve: (slug, mr, thread, resolved) => ipcRenderer.invoke(CH.threadsResolve, { slug, mr, thread, resolved }),
     read: (slug, mr) => ipcRenderer.invoke(CH.threadsRead, { slug, mr })

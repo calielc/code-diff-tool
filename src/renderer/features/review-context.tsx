@@ -24,6 +24,7 @@ export interface ReviewCtx {
   /** Post a typed comment or a saved draft. Resolves with an error text, or null on success. */
   post(c: PendingComment, isDraft: boolean): Promise<string | null>
   deleteNote(mr: string, noteId: number): Promise<string | null>
+  editNote(mr: string, noteId: number, body: string): Promise<string | null>
   resolve(mr: string, threadId: string, resolved: boolean): Promise<string | null>
   reload(): void
   /** Shows an action that worked, without a rebuild of the review: an approval, a revoke, a draft or ready mark, or a reopen. */
@@ -230,6 +231,12 @@ export function ReviewProvider(props: { slug: string; result: BuildResult; onRel
     },
     deleteNote: async (mr, noteId) => {
       const r = await api.notes.delete(slug, mr, noteId)
+      if (!r.ok) return r.error
+      applyThreads(mr, r.value)
+      return null
+    },
+    editNote: async (mr, noteId, body) => {
+      const r = await api.notes.edit(slug, mr, noteId, body)
       if (!r.ok) return r.error
       applyThreads(mr, r.value)
       return null

@@ -61,6 +61,14 @@ export async function deleteNote(ref: ChangeRef, noteId: number): Promise<void> 
   else await forgeApi(githubAt(ref), `repos/${ref.project}/pulls/comments/${noteId}`, 'DELETE')
 }
 
+/** Change the text of one note. The forge refuses a note of someone else. */
+export async function editNote(ref: ChangeRef, noteId: number, body: string): Promise<void> {
+  if (!Number.isInteger(noteId) || noteId <= 0) throw new Error('The note id must be a positive number.')
+  if (ref.provider === 'gitlab')
+    await forgeApi(gitlabAt(ref), `projects/${enc(ref.project)}/merge_requests/${ref.iid}/notes/${noteId}`, 'PUT', { body: { body } })
+  else await forgeApi(githubAt(ref), `repos/${ref.project}/pulls/comments/${noteId}`, 'PATCH', { body: { body } })
+}
+
 const RESOLVE = 'mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}'
 const UNRESOLVE = 'mutation($id:ID!){unresolveReviewThread(input:{threadId:$id}){thread{id}}}'
 

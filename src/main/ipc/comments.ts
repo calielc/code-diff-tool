@@ -4,7 +4,7 @@ import { COMMENT_ID_RE, type PendingComment, type SubmitInput, type ThreadsAnswe
 import { isValidThreadId } from '@shared/provider'
 import { SLUG_RE } from '@shared/review'
 import type { Result } from '@shared/types'
-import { deleteNote, postComment, resolveThread, submitReview } from '../clients/writes'
+import { deleteNote, editNote, postComment, resolveThread, submitReview } from '../clients/writes'
 import { readThreads } from '../clients/forge'
 import { readAppState } from '../services/app-state'
 import { pendingSchema, readComments, removeComment, saveComment } from '../services/comments'
@@ -83,6 +83,23 @@ export function registerCommentHandlers(): void {
       if (!m) return { ok: false, error: `Not a change request of this review: ${mr}.` }
       try {
         await deleteNote(m.ref, noteId)
+      } catch (e) {
+        return { ok: false, error: msg(e) }
+      }
+      return { ok: true, value: await readBack(m) }
+    }
+  )
+
+  handle(
+    CH.notesEdit,
+    z.object({ slug, mr: z.string(), noteId: z.number().int().positive(), body: z.string().trim().min(1).max(65_536) }),
+    async ({ slug: s, mr, noteId, body }): Promise<Result<ThreadsAnswer>> => {
+      const c = await context(s)
+      if (!c.ok) return c
+      const m = c.value.mrs.get(mr)
+      if (!m) return { ok: false, error: `Not a change request of this review: ${mr}.` }
+      try {
+        await editNote(m.ref, noteId, body)
       } catch (e) {
         return { ok: false, error: msg(e) }
       }

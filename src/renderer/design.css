@@ -962,6 +962,11 @@ table.diff td.ln:first-child {
   max-width: 420px;
 }
 
+.trow.soft {
+  background: color-mix(in srgb, var(--seg-on) 55%, transparent);
+  color: var(--accent);
+}
+
 .trow.focused {
   background: var(--seg-on);
   outline: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);

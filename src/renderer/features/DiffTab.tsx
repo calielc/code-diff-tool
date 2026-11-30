@@ -90,6 +90,12 @@ function save(key: string, value: unknown): void {
 const partIdOf = (repo: string, n: number): string => `${repo}~${n}`
 const iidOf = (key: string): string => key.slice(key.lastIndexOf('!') + 1)
 
+/** What the tree and the Threads box call a change: `!<number>`, or `Local · <branch>` for a local change. */
+const labelOf = (result: BuildResult, key: string): string => {
+  const m = result.mrs.find((x) => x.key === key)
+  return m?.snapshot.info.ref.provider === 'local' ? `Local · ${m.snapshot.info.sourceBranch}` : `!${iidOf(key)}`
+}
+
 /** The parts of the Stacked view, with the ids that its files use. */
 function partsOf(result: BuildResult): LinkedPart[] {
   const partNo = new Map<string, number>()
@@ -107,7 +113,7 @@ function entriesOf(result: BuildResult, view: ViewName): Entry[] {
         id: viewedId(m.key, file.path),
         repo: m.repo,
         groupKey: m.key,
-        groupLabel: `!${m.snapshot.info.ref.iid}`,
+        groupLabel: labelOf(result, m.key),
         groupTip: m.snapshot.info.title,
         file,
         scope: `${m.key} · ${m.repo}`,
@@ -123,7 +129,7 @@ function entriesOf(result: BuildResult, view: ViewName): Entry[] {
   return result.combined.flatMap((p) => {
     const n = (partNo.get(p.repo) ?? 0) + 1
     partNo.set(p.repo, n)
-    const nums = p.mrs.map((k) => `!${iidOf(k)}`)
+    const nums = p.mrs.map((k) => labelOf(result, k))
     const label = p.mrs.length > 3 ? `${nums[0]} … (${p.mrs.length} change requests)` : nums.join(', ')
     return p.files.map((file) => ({
       id: stackedId(partIdOf(p.repo, n), file.path),
@@ -330,7 +336,7 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
     .filter((m) => !props.visible || props.visible(m.key))
     .map((m) => ({
       mrKey: m.key,
-      label: result.mrs.length > 1 ? `!${m.snapshot.info.ref.iid}` : null,
+      label: result.mrs.length > 1 ? labelOf(result, m.key) : null,
       threads: conversationThreads(m.snapshot.threads),
       mrOpen: m.snapshot.info.state === 'opened'
     }))

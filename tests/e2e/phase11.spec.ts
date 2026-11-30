@@ -135,7 +135,7 @@ test('a request that names an existing review adds the new change and issue to i
   await app.close()
 })
 
-test('changes and issues are added from inside the open review, which is built again with them (acceptance check 7)', async () => {
+test('changes are added with Edit review, and the review is built again with them (acceptance check 7)', async () => {
   const s = setup()
   const file = writeReview(s, 'R-1', { ...OLD, issues: [] })
   forge = await startFakeForge({ ...mrFixture(s), ...mr13(s) })
@@ -147,13 +147,13 @@ test('changes and issues are added from inside the open review, which is built a
   await expect(page.getByTestId('mr-backend/x!12')).toBeVisible()
   await expect(page.getByTestId('mr-backend/x!13')).toHaveCount(0)
 
-  // the row is at the bottom of the Code changes tab
-  await expect(page.getByTestId('add-changes-confirm')).toBeDisabled() // nothing typed yet
-  await page.getByTestId('add-urls').fill('not a url')
-  await expect(page.getByTestId('add-problem')).toBeVisible()
-  await expect(page.getByTestId('add-changes-confirm')).toBeDisabled()
-  await page.getByTestId('add-urls').fill(MR13_URL)
-  await page.getByTestId('add-changes-confirm').click()
+  // Edit review opens the dialog with the held changes, and a line that is not a URL is refused
+  await page.getByTestId('edit-review').click()
+  await page.getByTestId('urls').fill('not a url')
+  await expect(page.getByTestId('url-error').first()).toBeVisible()
+  await page.getByTestId('urls').fill(`https://gitlab.com/team/backend/x/-/merge_requests/12\n${MR13_URL}`)
+  await page.getByTestId('check').click()
+  await page.getByTestId('create').click()
 
   await expect(page.getByTestId('mr-backend/x!13')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('mr-backend/x!12')).toBeVisible()

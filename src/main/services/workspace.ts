@@ -113,6 +113,12 @@ export async function isDirectory(path: string): Promise<boolean> {
 }
 
 /** Find the clone of a change's project. When the normal scan misses it, search deeper before giving up. `fresh` also reads the deep search again. */
-export async function locateClone(root: string, clones: Clone[], ref: Pick<ChangeRef, 'host' | 'project'>, fresh = false): Promise<Clone | null> {
+export async function locateClone(
+  root: string,
+  clones: Clone[],
+  ref: Pick<ChangeRef, 'host' | 'project'> & Partial<Pick<ChangeRef, 'provider'>>,
+  fresh = false
+): Promise<Clone | null> {
+  if (ref.provider === 'local') return { dir: ref.project, name: basename(ref.project), host: ref.host, project: ref.project }
   return findClone(clones, ref) ?? findClone(await scanClones(root, fresh, DEEP_DEPTH), ref)
 }

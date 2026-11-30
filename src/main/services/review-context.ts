@@ -1,5 +1,6 @@
 import type { ChangeRef } from '@shared/provider'
 import type { Result } from '@shared/types'
+import { changeRefOf } from '@shared/review'
 import { readReviewFile } from './reviews'
 import { locateClone, scanClones, type Clone } from './workspace'
 
@@ -16,7 +17,7 @@ export async function reviewMrs(root: string, slug: string): Promise<Result<Map<
   const clones = await scanClones(root)
   const map = new Map<string, ReviewMr>()
   for (const m of review.value.mrs) {
-    const ref: ChangeRef = { provider: m.provider, host: m.host, project: m.projectPath, iid: m.iid }
+    const ref = changeRefOf(m)
     const clone = await locateClone(root, clones, ref)
     map.set(`${clone?.name ?? ref.project}!${ref.iid}`, { key: `${clone?.name ?? ref.project}!${ref.iid}`, ref, clone })
   }

@@ -6,14 +6,16 @@ import type { Result } from '@shared/types'
 import { readAppState, writeAppState } from '../services/app-state'
 import { reviewStatus } from '../services/review-status'
 import { cancelBuild, isBuilding, startBuild } from '../services/build'
+import { readComments, removeComment } from '../services/comments'
 import { addSpecFiles } from '../services/issues'
+import { reviewMrs } from '../services/review-context'
 import { addToReview, checkDeletable, checkReview, createReview, listReviews, pendingCommentCount, renameReview } from '../services/reviews'
 import { dropUiPrefs } from '../services/ui-prefs'
 import { takePick } from './issues'
 import { handle } from './guard'
 
 const slug = z.string().regex(SLUG_RE)
-const form = z.object({ urls: z.string().max(50_000), issues: z.string().max(20_000), slug: z.string().max(200) })
+const form = z.object({ urls: z.string().max(50_000), issues: z.string().max(20_000), slug: z.string().max(200), edit: z.boolean().optional() })
 
 async function rootOrError(): Promise<Result<string>> {
   const root = (await readAppState()).workspaceRoot
@@ -41,12 +43,20 @@ export function registerReviewHandlers(): void {
 
   handle(
     CH.reviewsCreate,
-    form.extend({ title: z.string(), overwrite: z.boolean(), pick: z.string().uuid().optional() }),
+    form.extend({ title: z.string(), overwrite: z.boolean(), pick: z.string().uuid().optional(), dropFiles: z.array(z.string().max(300)).max(100).optional() }),
     async (input): Promise<Result<{ slug: string; problems: Record<string, string> }>> => {
       const root = await rootOrError()
       if (!root.ok) return root
+      // Editing a review: the changes that leave it take their unsent drafts with them.
+      const before = input.edit ? await reviewMrs(root.value, input.slug) : null
       const created = await createReview(root.value, input)
       if (!created.ok) return created
+      if (before?.ok) {
+        const after = await reviewMrs(root.value, input.slug)
+        const kept = after.ok ? new Set(after.value.keys()) : new Set<string>()
+        const gone = new Set([...before.value.keys()].filter((k) => !kept.has(k)))
+        for (const d of Object.values(await readComments(root.value, input.slug))) if (gone.has(d.mr)) await removeComment(root.value, input.slug, d.id)
+      }
       // Spec files picked in the form join the review once it exists. A refused file is reported, and the review stays.
       const paths = takePick(input.pick)
       const added = paths.length > 0 ? await addSpecFiles(root.value, created.value.slug, paths) : null

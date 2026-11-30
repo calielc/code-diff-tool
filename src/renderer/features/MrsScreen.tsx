@@ -12,7 +12,8 @@ import { ReviewProvider, useReview } from './review-context'
 import { SubmitDialog } from './SubmitDialog'
 import { IssuesTab } from './IssuesTab'
 import { AcTab } from './AcTab'
-import { AddChanges } from './AddChanges'
+import { LocalChanges } from './LocalChanges'
+import { NewReview } from './NewReview'
 import { AiPanel } from './AiPanel'
 import { useAvatars } from './ui'
 
@@ -31,104 +32,6 @@ const TABS: { id: Tab; label: string; testId: string }[] = [
 // Other screens import the text of a state from here.
 export { STATE_TEXT }
 
-/** The name of the review in the header. A click turns it into an input: Enter or a blur saves, Escape cancels. */
-function ReviewName(props: { slug: string; name: string; onSaved: (title: string) => void }): React.JSX.Element {
-  const [draft, setDraft] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const input = useRef<HTMLInputElement>(null)
-  const finished = useRef(false)
-  const editing = draft !== null
-  useEffect(() => {
-    if (editing) {
-      input.current?.focus()
-      input.current?.select()
-    }
-  }, [editing])
-
-  const start = (): void => {
-    finished.current = false
-    setError(null)
-    setDraft(props.name)
-  }
-  const stop = (): void => {
-    finished.current = true
-    setDraft(null)
-    setError(null)
-  }
-  const save = async (): Promise<void> => {
-    if (finished.current || draft === null) {
-      return
-    }
-    const title = draft.trim().slice(0, 200)
-    if (!title) {
-      return setError('Enter a name.')
-    }
-    finished.current = true
-    if (title === props.name) {
-      return stop()
-    }
-    const r = await api.reviews.rename(props.slug, title)
-    if (r.ok) {
-      props.onSaved(r.value.title)
-      return stop()
-    }
-    finished.current = false
-    setError(r.error)
-  }
-
-  if (!editing) {
-    return (
-      <h1>
-        <button className="renamebtn" data-testid="review-name" title="Click to rename" onClick={start}>
-          <span className="renametext">{props.name}</span>
-          <svg
-            className="editicon"
-            data-testid="review-name-icon"
-            aria-hidden="true"
-            viewBox="0 0 16 16"
-            width="14"
-            height="14"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-          >
-            <path d="M11.5 2.5l2 2L5 13l-3 1 1-3z" strokeLinejoin="round" />
-            <path d="M10 4l2 2" />
-          </svg>
-        </button>
-      </h1>
-    )
-  }
-  return (
-    <span className="renamebox">
-      <input
-        ref={input}
-        className="renameinput"
-        data-testid="review-name-input"
-        aria-label="Review name"
-        style={{ width: `${Math.max(20, draft.length + 1)}ch` }}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => void save()}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            void save()
-          } else if (e.key === 'Escape') {
-            e.stopPropagation()
-            stop()
-          }
-        }}
-      />
-      {error && (
-        <span className="bad-text small" role="alert" data-testid="review-name-error">
-          {error}
-        </span>
-      )}
-    </span>
-  )
-}
-
 /** The review after a build: the MRs tab and the Diff tab, with live data from the watcher. */
 export function MrsScreen(props: { result: BuildResult; slug: string; onHome: () => void; onReload: () => void }): React.JSX.Element {
   return (
@@ -138,13 +41,21 @@ export function MrsScreen(props: { result: BuildResult; slug: string; onHome: ()
   )
 }
 
+/** The line of the refresh banner: remote changes by number, local changes by branch. */
+function changedText(keys: string[], mrs: BuildResult['mrs']): string {
+  const infos = keys.map((k) => mrs.find((m) => m.key === k)?.snapshot.info)
+  const remote = keys.filter((_, i) => infos[i]?.ref.provider !== 'local').map((k) => `!${k.slice(k.lastIndexOf('!') + 1)}`)
+  const local = infos.flatMap((info) => (info?.ref.provider === 'local' ? [info.sourceBranch] : []))
+  const parts = [remote.length > 0 ? `New commits on ${remote.join(', ')}` : '', local.length > 0 ? `New local changes on ${local.join(', ')}` : '']
+  return `${parts.filter(Boolean).join('. ')}.`
+}
+
 function Screen(props: { onHome: () => void }): React.JSX.Element {
   const r = useReview()
   // The tab, the sort, the filters, the grouping and the collapsed groups of this review are kept in the settings file, for this review only.
   const scope = reviewScope(r.slug)
   const [tab, setTab] = usePref(scope, 'tab', (v) => parseChoice(v, TAB_IDS, 'mrs'))
-  const [name, setName] = useState(r.data.title)
-  useEffect(() => setName(r.data.title), [r.data.title])
+  const [editing, setEditing] = useState(false)
   const [submitFor, setSubmitFor] = useState<string | null>(null)
   const { data } = r
   const draftCount = Object.keys(r.drafts).length
@@ -201,10 +112,13 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
     if (Object.keys(failed).length === 0) return
     setErrors((e) => ({ ...e, ...Object.fromEntries(Object.entries(failed).map(([k, message]) => [k, { action: 'approve' as const, message }])) }))
   }
-  const rows = data.mrs.map((m) => ({
-    ...rowFromSnapshot(m, Object.values(r.drafts).filter((d) => d.mr === m.key).length),
-    people: r.people
-  }))
+  const localMrs = data.mrs.filter((m) => m.snapshot.info.ref.provider === 'local')
+  const rows = data.mrs
+    .filter((m) => m.snapshot.info.ref.provider !== 'local')
+    .map((m) => ({
+      ...rowFromSnapshot(m, Object.values(r.drafts).filter((d) => d.mr === m.key).length),
+      people: r.people
+    }))
   const stateCount = stateCounts(rows)
   const hiddenCount = rows.filter((x) => !mrVisible({ state: x.state, draft: x.draft, approverCount: x.snapshot!.approvals.approvedBy.length }, filters)).length
   const canApproveCount = rows.filter((x) => x.state === 'opened' && x.snapshot!.approvals.userCanApprove).length
@@ -278,13 +192,32 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
         <button className="ghost" onClick={props.onHome} title="Back to the reviews">
           ← Reviews
         </button>
-        <ReviewName slug={r.slug} name={name} onSaved={setName} />
+        <h1 data-testid="review-name">{data.title}</h1>
         <span className="sub" data-testid="subtitle">
-          {data.mrs.length} {data.mrs.length === 1 ? 'change request' : 'change requests'} in {repoCount} {repoCount === 1 ? 'repository' : 'repositories'} ·
-          signed in as {data.viewer}
+          {[
+            rows.length > 0 || localMrs.length === 0 ? `${rows.length} remote ${rows.length === 1 ? 'change' : 'changes'}` : '',
+            localMrs.length > 0 ? `${localMrs.length} local ${localMrs.length === 1 ? 'change' : 'changes'}` : ''
+          ]
+            .filter(Boolean)
+            .join(', ')}{' '}
+          in {repoCount} {repoCount === 1 ? 'repository' : 'repositories'}
+          {data.viewer && ` · signed in as ${data.viewer}`}
           {data.issues.length > 0 && ` · ${data.issues.map((t) => t.key).join(', ')}`}
         </span>
+        <button
+          className="editreview"
+          data-testid="edit-review"
+          title="Add or remove remote changes, local changes and issues"
+          onClick={() => setEditing(true)}
+        >
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <path d="M11.5 2.5l2 2L5 13l-3 1 1-3z" strokeLinejoin="round" />
+            <path d="M10 4l2 2" />
+          </svg>
+          Edit review
+        </button>
         <span className="grow" />
+
         <button className="ghost" onClick={r.reload}>
           Reload
         </button>
@@ -292,7 +225,7 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
       </header>
       {r.refreshBanner && (
         <div className="banner warn" data-testid="refresh-banner">
-          New commits on {r.refreshBanner.map((k) => `!${k.slice(k.lastIndexOf('!') + 1)}`).join(', ')}. <button onClick={r.reload}>Refresh</button>
+          {changedText(r.refreshBanner, data.mrs)} <button onClick={r.reload}>Refresh</button>
         </div>
       )}
       {(r.sections.pending || r.sections.error) && (
@@ -389,7 +322,7 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
                 headTestId="mrs-summary"
                 head={
                   <>
-                    <strong>Change requests</strong>
+                    <strong>Remote changes</strong>
                     <span className="muted">
                       {stateCount.draft} draft · {stateCount.opened} open · {stateCount.merged} merged · {stateCount.closed} closed
                       {hiddenCount > 0 && `, ${hiddenCount} hidden`}
@@ -408,7 +341,11 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
                     </button>
                   )
                 }
-                emptyText={`No change request has the states and approvals turned on. Turn more on above to see the review's ${rows.length} change requests.`}
+                emptyText={
+                  rows.length === 0
+                    ? 'No remote changes in this review. Use Edit review to add a GitLab or GitHub URL.'
+                    : `No remote change has the states and approvals turned on. Turn more on above to see the review's ${rows.length} remote changes.`
+                }
               />
               {data.skipped.length > 0 && (
                 <>
@@ -422,10 +359,24 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
                   </ul>
                 </>
               )}
-              <AddChanges slug={r.slug} onAdded={r.reload} />
+              <LocalChanges mrs={localMrs} />
             </div>
           )}
         </div>
+      )}
+      {editing && (
+        <NewReview
+          edit={{
+            slug: r.slug,
+            result: data,
+            drafts: Object.values(r.drafts).reduce<Record<string, number>>((n, d) => ({ ...n, [d.mr]: (n[d.mr] ?? 0) + 1 }), {})
+          }}
+          onClose={() => setEditing(false)}
+          onCreated={() => {
+            setEditing(false)
+            r.reload()
+          }}
+        />
       )}
       <ReviewChat />
       {submitFor && r.mrByKey(submitFor) && <SubmitDialog mrs={[r.mrByKey(submitFor)!]} onClose={() => setSubmitFor(null)} />}

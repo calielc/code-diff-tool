@@ -437,3 +437,27 @@ test('shows the comments on the change itself above the file when its change req
   await expect(box).toHaveCount(0)
   await app.close()
 })
+
+test('the viewer can edit their own note, and another person’s note has no Edit', async () => {
+  const s = setup()
+  const mine = thread('e', 81, 'me', 'my note')
+  const edited = thread('e', 81, 'me', 'my edited note')
+  const theirs = thread('f', 82, 'bob', 'bob note')
+  const { app, page } = await open(
+    s,
+    fixtures(s, {
+      [`GET ${EP(12)}/discussions`]: [{ json: [mine, theirs] }, { json: [edited, theirs] }], // the build, then the read-back after the edit
+      [`PUT ${EP(12)}/notes/81`]: { empty: true }
+    })
+  )
+  await toDiff(page)
+  await expect(page.getByTestId('thread')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(1) // only the viewer's note has one
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByLabel('Edit your comment').fill('my edited note')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByLabel('Edit your comment')).toHaveCount(0)
+  await expect(page.getByTestId('thread').first()).toContainText('my edited note')
+  expect(bodies(s).find((b) => b.method === 'PUT' && b.endpoint.endsWith('/notes/81'))!.body).toEqual({ body: 'my edited note' })
+  await app.close()
+})

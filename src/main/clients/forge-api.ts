@@ -1,6 +1,6 @@
 import { credentialFor, restApi, type Kind } from './rest-api'
 
-export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 type Provider = 'gitlab' | 'github'
 
 /** Where a call goes: a forge and its host. The token of that host is looked up for every call. */

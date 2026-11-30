@@ -1265,3 +1265,7 @@ tr.minegroup td {
 tr.minegroup button.link {
   color: inherit;
 }
+.noteedit textarea {
+  width: 100%;
+  box-sizing: border-box;
+}

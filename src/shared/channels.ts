@@ -23,6 +23,7 @@ export const CH = {
   commentsRemove: 'comments:remove',
   commentsPost: 'comments:post',
   notesDelete: 'notes:delete',
+  notesEdit: 'notes:edit',
   threadsResolve: 'threads:resolve',
   threadsRead: 'threads:read',
   reviewSubmit: 'review:submit',

@@ -1,6 +1,6 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { errorText, run, timeoutMessage, DEFAULT_TIMEOUT_MS } from '../processes/run'
 
 export class GitError extends Error {}
@@ -274,13 +274,14 @@ export interface RepoFacts {
 export async function repoFacts(cwd: string): Promise<RepoFacts> {
   const top = await git(cwd, ['rev-parse', '--show-toplevel'], true)
   if (top.code !== 0) throw new GitError(`${cwd} is not a git repo.`)
-  const picked = top.stdout
+  // Git writes paths with forward slashes on every system. The folder dialog does not, so both are made the same.
+  const picked = resolve(top.stdout)
   const worktrees = (await git(picked, ['worktree', 'list', '--porcelain'])).stdout
     .split(/\r?\n\r?\n/)
     .map((block) => block.split(/\r?\n/))
     .filter((lines) => lines[0]?.startsWith('worktree ') && !lines.includes('bare') && !lines.some((l) => l.startsWith('prunable')))
     .map((lines) => ({
-      path: lines[0].slice('worktree '.length),
+      path: resolve(lines[0].slice('worktree '.length)),
       branch: lines.find((l) => l.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length) ?? null
     }))
   const branches = (await git(picked, ['for-each-ref', '--format=%(refname:short)', 'refs/heads'])).stdout.split(/\r?\n/).filter(Boolean)

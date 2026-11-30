@@ -78,7 +78,7 @@ describe('the repo picker', () => {
   let wt = ''
   const git = (...args: string[]): string => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim()
   beforeAll(() => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), 'cdt-picker-')))
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cdt-picker-')))
     wt = join(dir, '..', `${basename(dir)}-wt`)
     git('init', '-q', '-b', 'main')
     git('config', 'user.name', 'Ada')
@@ -97,18 +97,18 @@ describe('the repo picker', () => {
 
   it('lists the worktrees and the branches, from the main checkout or from a worktree', async () => {
     const fromMain = await repoFacts(dir)
-    const fromWorktree = await repoFacts(realpathSync(wt))
+    const fromWorktree = await repoFacts(realpathSync.native(wt))
     for (const facts of [fromMain, fromWorktree]) {
       expect(facts.root).toBe(dir)
       expect(facts.defaultBranch).toBe('main')
       expect(facts.branches.sort()).toEqual(['feat/a', 'feat/b', 'main'])
       expect(facts.worktrees).toEqual([
         { path: dir, branch: 'main' },
-        { path: realpathSync(wt), branch: 'feat/b' }
+        { path: realpathSync.native(wt), branch: 'feat/b' }
       ])
     }
     expect(fromMain.picked).toBe(dir)
-    expect(fromWorktree.picked).toBe(realpathSync(wt))
+    expect(fromWorktree.picked).toBe(realpathSync.native(wt))
   })
 
   it('refuses a folder that is not a repo', async () => {
@@ -116,15 +116,15 @@ describe('the repo picker', () => {
   })
 
   it('ticks the picked folder, leaves out the default branch and gives the lines of the ticked items', async () => {
-    const info = await repoFacts(realpathSync(wt))
+    const info = await repoFacts(realpathSync.native(wt))
     const items = itemsOf(info)
     expect(items.map((i) => [i.kind, i.branch, i.checked, i.uncommitted])).toEqual([
       ['worktree', 'feat/b', true, true],
       ['branch', 'feat/a', false, false]
     ])
-    expect(localLines([{ info, items }])).toEqual([`${realpathSync(wt)}#main..feat/b?wip`])
+    expect(localLines([{ info, items }])).toEqual([`${realpathSync.native(wt)}#main..feat/b?wip`])
     const all = items.map((i) => ({ ...i, checked: true }))
-    expect(localLines([{ info, items: all }])).toEqual([`${realpathSync(wt)}#main..feat/b?wip`, `${dir}#main..feat/a`])
+    expect(localLines([{ info, items: all }])).toEqual([`${realpathSync.native(wt)}#main..feat/b?wip`, `${dir}#main..feat/a`])
   })
 })
 
@@ -133,7 +133,7 @@ describe('uncommitted work', () => {
   const git = (...args: string[]): string => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim()
   const ref = (extra: object = {}): Parameters<typeof readLocalSnapshot>[0] => ({ provider: 'local', host: 'local', project: dir, iid: 1, ...extra })
   beforeAll(() => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), 'cdt-wip-')))
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cdt-wip-')))
     git('init', '-q', '-b', 'main')
     git('config', 'user.name', 'Ada')
     git('config', 'user.email', 'ada@example.com')

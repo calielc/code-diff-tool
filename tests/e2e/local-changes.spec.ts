@@ -16,6 +16,8 @@ test('reviews the worktrees and branches of a local repo: no forge, the diff com
   // The Home screen needs a workspace with one clone that has an origin. The local changes live outside it.
   mkdirSync(join(root, 'x'), { recursive: true })
   git(join(root, 'x'), 'init', '-q')
+  git(join(root, 'x'), 'config', 'user.name', 'T')
+  git(join(root, 'x'), 'config', 'user.email', 't@example.com')
   git(join(root, 'x'), 'remote', 'add', 'origin', 'git@gitlab.com:team/x.git')
   mkdirSync(dir)
   git(dir, 'init', '-q', '-b', 'main')

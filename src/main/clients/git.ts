@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { errorText, run, timeoutMessage, DEFAULT_TIMEOUT_MS } from '../processes/run'
 
 export class GitError extends Error {}
@@ -7,8 +10,8 @@ export const MAX_BLOB_BYTES = 50 * 1024 * 1024
 const SHA_RE = /^[0-9a-f]{40}$/
 
 /** Run git in a repo folder. Output is trimmed text. A non-zero exit is an error unless `allowFail`. */
-async function git(cwd: string, args: string[], allowFail = false): Promise<{ code: number; stdout: string }> {
-  const r = await run('git', args, { cwd })
+async function git(cwd: string, args: string[], allowFail = false, env?: Record<string, string>): Promise<{ code: number; stdout: string }> {
+  const r = await run('git', args, { cwd, env })
   if (r.canceled) throw new GitError('Canceled.')
   if (r.timedOut) throw new GitError(timeoutMessage(`git ${args.join(' ')}`, DEFAULT_TIMEOUT_MS))
   if (r.launchError) throw new GitError(`'git' could not start: ${r.launchError}`)
@@ -219,4 +222,100 @@ export async function mergeCommit(cwd: string, current: string, head: string, me
   const tree = r.stdout.split('\n')[0].trim()
   const c = await git(cwd, ['commit-tree', tree, '-p', current, '-p', head, '-m', 'combined'])
   return c.stdout
+}
+
+/** The commit that a revision names in a repo, or null when the revision is unknown. */
+export async function resolveCommit(cwd: string, revision: string): Promise<string | null> {
+  if (revision.startsWith('-')) return null
+  const r = await git(cwd, ['rev-parse', '--verify', '--quiet', `${revision}^{commit}`], true)
+  return r.code === 0 && SHA_RE.test(r.stdout) ? r.stdout : null
+}
+
+/** The branch that is checked out in the folder, null on a detached head. */
+export async function currentBranch(cwd: string): Promise<string | null> {
+  const r = await git(cwd, ['symbolic-ref', '--short', '--quiet', 'HEAD'], true)
+  return r.code === 0 && r.stdout ? r.stdout : null
+}
+
+export interface CommitFacts {
+  author: string
+  date: string
+  subject: string
+}
+
+export async function commitFacts(cwd: string, sha: string): Promise<CommitFacts> {
+  assertSha(sha)
+  const [author = '', date = '', subject = ''] = (await git(cwd, ['log', '-1', '--format=%an%x00%aI%x00%s', sha])).stdout.split('\0')
+  return { author, date, subject }
+}
+
+/** How many commits the base has that the head does not. */
+export async function behindCount(cwd: string, base: string, head: string): Promise<number> {
+  assertSha(base)
+  assertSha(head)
+  return Number((await git(cwd, ['rev-list', '--count', `${head}..${base}`])).stdout)
+}
+
+/** The author name from the git configuration of the repo, empty when none is set. */
+export async function gitUserName(cwd: string): Promise<string> {
+  return (await git(cwd, ['config', 'user.name'], true)).stdout
+}
+
+export interface RepoFacts {
+  root: string
+  name: string
+  picked: string
+  defaultBranch: string | null
+  branches: string[]
+  worktrees: { path: string; branch: string | null }[]
+}
+
+/** The worktrees and local branches of the repo that holds `cwd`, which may itself be a worktree. */
+export async function repoFacts(cwd: string): Promise<RepoFacts> {
+  const top = await git(cwd, ['rev-parse', '--show-toplevel'], true)
+  if (top.code !== 0) throw new GitError(`${cwd} is not a git repo.`)
+  // Git writes paths with forward slashes on every system. The folder dialog does not, so both are made the same.
+  const picked = resolve(top.stdout)
+  const worktrees = (await git(picked, ['worktree', 'list', '--porcelain'])).stdout
+    .split(/\r?\n\r?\n/)
+    .map((block) => block.split(/\r?\n/))
+    .filter((lines) => lines[0]?.startsWith('worktree ') && !lines.includes('bare') && !lines.some((l) => l.startsWith('prunable')))
+    .map((lines) => ({
+      path: resolve(lines[0].slice('worktree '.length)),
+      branch: lines.find((l) => l.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length) ?? null
+    }))
+  const branches = (await git(picked, ['for-each-ref', '--format=%(refname:short)', 'refs/heads'])).stdout.split(/\r?\n/).filter(Boolean)
+  const root = worktrees[0]?.path ?? picked
+  const defaultName = (await defaultBranch(picked)) ?? ['main', 'master'].find((b) => branches.includes(b)) ?? null
+  return { root, name: root.split(/[\\/]/).filter(Boolean).pop() ?? root, picked, defaultBranch: defaultName, branches, worktrees }
+}
+
+/**
+ * A commit of the working tree of the folder on top of HEAD: tracked changes, staged or not, and new files that git does not ignore.
+ * It is built in a temporary index, so the repo, its index and its branches stay as they are. The same working tree gives the same commit.
+ * Null when the working tree matches HEAD.
+ */
+export async function snapshotWorktree(cwd: string): Promise<string | null> {
+  const head = (await git(cwd, ['rev-parse', '--verify', 'HEAD'])).stdout
+  const dir = await mkdtemp(join(tmpdir(), 'codediff-index-'))
+  const index = { GIT_INDEX_FILE: join(dir, 'index') }
+  try {
+    await git(cwd, ['read-tree', 'HEAD'], false, index)
+    await git(cwd, ['add', '-A'], false, index)
+    const tree = (await git(cwd, ['write-tree'], false, index)).stdout
+    if (tree === (await git(cwd, ['rev-parse', `${head}^{tree}`])).stdout) return null
+    const date = (await git(cwd, ['log', '-1', '--format=%cI', head])).stdout
+    const who = { name: 'Code Diff Tool', email: 'code-diff@localhost' }
+    const identity = {
+      GIT_AUTHOR_NAME: who.name,
+      GIT_AUTHOR_EMAIL: who.email,
+      GIT_AUTHOR_DATE: date,
+      GIT_COMMITTER_NAME: who.name,
+      GIT_COMMITTER_EMAIL: who.email,
+      GIT_COMMITTER_DATE: date
+    }
+    return (await git(cwd, ['commit-tree', tree, '-p', head, '-m', 'Uncommitted changes'], false, identity)).stdout
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 }

@@ -1,7 +1,7 @@
 // Provider-neutral model shared by main and renderer. Types and pure helpers only.
 // The spec describes GitLab. GitHub is added behind the same shapes.
 
-export type Provider = 'gitlab' | 'github'
+export type Provider = 'gitlab' | 'github' | 'local'
 
 /** A merge request (GitLab) or pull request (GitHub). */
 export interface ChangeRef {
@@ -9,8 +9,14 @@ export interface ChangeRef {
   host: string
   /** GitLab: full project path, for example "group/sub/repo". GitHub: "owner/repo". */
   project: string
-  /** MR number (GitLab iid) or PR number (GitHub). */
+  /** MR number (GitLab iid) or PR number (GitHub). A local change gets a number that is unique inside its review. */
   iid: number
+  /** Local only: the branch to review. Absent means the commit that is checked out in the folder. */
+  branch?: string
+  /** Local only: the branch to compare with. Absent means the default branch of the repo. */
+  base?: string
+  /** Local only: the review also holds the uncommitted work of the folder. */
+  uncommitted?: boolean
 }
 
 /** "<project>!<iid>", the MR key of the spec (file 05 section 9.4), used for both providers. */
@@ -30,6 +36,33 @@ export function parseChangeUrl(url: string): ChangeRef | null {
   if (gl) return { provider: 'gitlab', host: gl[1].toLowerCase(), project: gl[2], iid: Number(gl[3]) }
   return null
 }
+
+const WIP_SUFFIX = '?wip'
+const LOCAL_RE = /^(?:\/|[A-Za-z]:[\\/])/
+
+/** True for a line that starts like an absolute folder path. */
+export const isLocalPath = (line: string): boolean => LOCAL_RE.test(line.trim())
+
+/**
+ * Read a local change: `<folder>`, `<folder>#<branch>` or `<folder>#<base>..<branch>`.
+ * The folder is a repo or a worktree. The iid is the number the caller gives this change.
+ */
+export function parseLocalChange(line: string, iid: number): ChangeRef | null {
+  let text = line.trim()
+  if (!isLocalPath(text)) return null
+  // A branch name cannot hold a question mark, so `?wip` at the end is safe.
+  const uncommitted = text.endsWith(WIP_SUFFIX)
+  if (uncommitted) text = text.slice(0, -WIP_SUFFIX.length)
+  const hash = text.lastIndexOf('#')
+  const project = (hash < 0 ? text : text.slice(0, hash)).replace(/(.)[\\/]+$/, '$1')
+  const range = hash < 0 ? '' : text.slice(hash + 1)
+  const [base, branch] = range.includes('..') ? range.split('..', 2) : ['', range]
+  return { provider: 'local', host: 'local', project, iid, ...(branch ? { branch } : {}), ...(base ? { base } : {}), ...(uncommitted ? { uncommitted } : {}) }
+}
+
+/** The line that parses back to this local change. */
+export const localChangeLine = (r: ChangeRef): string =>
+  `${r.project}${r.branch || r.base ? `#${r.base ? `${r.base}..` : ''}${r.branch ?? ''}` : ''}${r.uncommitted ? WIP_SUFFIX : ''}`
 
 export interface Person {
   name: string

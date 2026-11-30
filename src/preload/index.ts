@@ -11,6 +11,7 @@ const api: CodeDiffApi = {
     chooseRoot: () => ipcRenderer.invoke(CH.chooseRoot),
     setRoot: (path) => ipcRenderer.invoke(CH.setRoot, path)
   },
+  local: { pick: () => ipcRenderer.invoke(CH.localPick), inspect: (dir) => ipcRenderer.invoke(CH.localInspect, dir) },
   people: { avatars: (urls) => ipcRenderer.invoke(CH.peopleAvatars, urls) },
   reviews: {
     addTo: (input) => ipcRenderer.invoke(CH.reviewsAddTo, input),

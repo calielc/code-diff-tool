@@ -1,5 +1,15 @@
 import type { ChangeRef } from '@shared/provider'
-import { STAGE_LABELS, reviewTitle, type BuildProgress, type BuildResult, type BuildStage, type BuiltMr, type StageId, type StageState } from '@shared/review'
+import {
+  STAGE_LABELS,
+  changeRefOf,
+  reviewTitle,
+  type BuildProgress,
+  type BuildResult,
+  type BuildStage,
+  type BuiltMr,
+  type StageId,
+  type StageState
+} from '@shared/review'
 import type { Result } from '@shared/types'
 import { defaultBranch, fetchHeads, hasCommit, mergeBase, type BlobCache } from '../clients/git'
 import { buildCombined, type CombinedMr } from '../diff/combined'
@@ -135,7 +145,7 @@ async function runBuild(job: Job): Promise<Result<BuildResult>> {
     const clones = await scanClones(root, true)
     const located: { ref: ChangeRef; clone: Clone }[] = []
     for (const m of review.value.mrs) {
-      const ref: ChangeRef = { provider: m.provider, host: m.host, project: m.projectPath, iid: m.iid }
+      const ref = changeRefOf(m)
       const clone = await locateClone(root, clones, ref, true)
       if (!clone) {
         throw new BuildError(`${ref.project} has no local clone in ${root}. Clone it there, then retry.`, 'clones')
@@ -148,7 +158,7 @@ async function runBuild(job: Job): Promise<Result<BuildResult>> {
     current = 'login'
     stage('login', 'running')
     const viewers = new Set<string>()
-    const hosts = new Map(located.map((l) => [`${l.ref.provider}|${l.ref.host}`, l.ref]))
+    const hosts = new Map(located.filter((l) => l.ref.provider !== 'local').map((l) => [`${l.ref.provider}|${l.ref.host}`, l.ref]))
     for (const ref of hosts.values()) viewers.add(await viewerOf(ref)) // one check per forge host
     stage('login', 'done')
 
@@ -191,6 +201,7 @@ async function runBuild(job: Job): Promise<Result<BuildResult>> {
         needFetch.map(async (dir) => {
           const list = byRepo.get(dir) ?? []
           const provider = list[0].ref.provider
+          if (provider === 'local') return // a local commit that is missing cannot be fetched
           await fetchHeads(
             dir,
             provider,

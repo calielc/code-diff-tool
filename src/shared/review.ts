@@ -1,6 +1,16 @@
 import type { CombinedPart, FileObject } from './diff'
 import type { IssueRow } from './issues'
-import { parseChangeUrl, changeKey, type ChangeInfo, type ChangeRef, type ChangeSnapshot, type Provider } from './provider'
+import {
+  isLocalPath,
+  localChangeLine,
+  parseChangeUrl,
+  parseLocalChange,
+  changeKey,
+  type ChangeInfo,
+  type ChangeRef,
+  type ChangeSnapshot,
+  type Provider
+} from './provider'
 
 export const SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
 export const MAX_URLS = 20
@@ -12,7 +22,34 @@ export interface ReviewMr {
   host: string
   projectPath: string
   iid: number
+  /** Local changes only. */
+  branch?: string
+  base?: string
+  uncommitted?: boolean
 }
+
+export const changeRefOf = (m: ReviewMr): ChangeRef => ({
+  provider: m.provider,
+  host: m.host,
+  project: m.projectPath,
+  iid: m.iid,
+  ...(m.branch ? { branch: m.branch } : {}),
+  ...(m.base ? { base: m.base } : {}),
+  ...(m.uncommitted ? { uncommitted: true } : {})
+})
+
+export const reviewMrOf = (r: ChangeRef): ReviewMr => ({
+  provider: r.provider,
+  host: r.host,
+  projectPath: r.project,
+  iid: r.iid,
+  ...(r.branch ? { branch: r.branch } : {}),
+  ...(r.base ? { base: r.base } : {}),
+  ...(r.uncommitted ? { uncommitted: true } : {})
+})
+
+/** What a local change is called in lists: the branch, or the folder name when no branch is named. */
+export const changeLabel = (r: ChangeRef): string => r.branch ?? r.project.slice(r.project.lastIndexOf('/') + 1)
 
 export interface SkippedMr {
   key: string
@@ -51,25 +88,38 @@ export interface ParsedUrls {
   duplicates: number
 }
 
-/** Split the MR box into URLs (new lines or spaces) and parse each. The same project and number count once. */
-export function parseUrlBox(text: string): ParsedUrls {
+/**
+ * Split the MR box into URLs (new lines or spaces) and parse each. The same project and number count once.
+ * A line that starts with a folder path is one local change, and its spaces belong to the path. Local changes are numbered from `firstLocalIid`.
+ */
+export function parseUrlBox(text: string, firstLocalIid = 1): ParsedUrls {
   const refs: ChangeRef[] = []
   const errors: LineError[] = []
   const seen = new Set<string>()
   let duplicates = 0
+  let nextLocal = firstLocalIid
+  const add = (ref: ChangeRef): void => {
+    const id = ref.provider === 'local' ? `local|${localChangeLine(ref)}` : `${ref.host}|${changeKey(ref).toLowerCase()}`
+    if (seen.has(id)) duplicates++
+    else {
+      seen.add(id)
+      refs.push(ref)
+      if (ref.provider === 'local') nextLocal++
+    }
+  }
   text.split(/\r?\n/).forEach((lineText, i) => {
+    if (isLocalPath(lineText)) {
+      const ref = parseLocalChange(lineText, nextLocal)
+      if (ref) add(ref)
+      return
+    }
     for (const item of lineText.split(/\s+/).filter(Boolean)) {
       const ref = parseChangeUrl(item)
       if (!ref) {
         errors.push({ line: i + 1, text: item, message: `Line ${i + 1}: '${item}' is not a change request URL.` })
         continue
       }
-      const id = `${ref.host}|${changeKey(ref).toLowerCase()}`
-      if (seen.has(id)) duplicates++
-      else {
-        seen.add(id)
-        refs.push(ref)
-      }
+      add(ref)
     }
   })
   return { refs, errors, duplicates }
@@ -215,7 +265,7 @@ export function suggestReviewName(input: { issueKeys: string[]; refs: ChangeRef[
     return input.issueKeys[0]
   }
   const first = input.refs[0]
-  return first ? `${first.project.slice(first.project.lastIndexOf('/') + 1)}-${first.iid}` : ''
+  return first ? (first.provider === 'local' ? changeLabel(first) : `${first.project.slice(first.project.lastIndexOf('/') + 1)}-${first.iid}`) : ''
 }
 
 /** A folder name made from a review name, free among the existing slugs. */

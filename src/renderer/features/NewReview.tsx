@@ -1,21 +1,40 @@
 import { useEffect, useMemo, useState } from 'react'
-import { MAX_ISSUES, MAX_URLS, parseIssueBox, parseUrlBox, slugFromName, suggestReviewName, type CheckResult } from '@shared/review'
+import { itemsOf, localLines, type LocalGroup } from '@shared/local'
+import { MAX_ISSUES, MAX_URLS, parseIssueBox, parseUrlBox, slugFromName, suggestReviewName, type BuildResult, type CheckResult } from '@shared/review'
 import type { LaunchRequest } from '@shared/launch'
 import { api } from '../api'
+import { LocalPicker } from './LocalPicker'
 
 export function NewReview(props: {
   initial?: LaunchRequest | null
   /** True when the form runs the check at once, as for a request from outside the app. Changes that the reviewer ticked wait for the reviewer. */
   autoCheck?: boolean
+  /** Edit a review that exists: the form starts with what the review holds, and saving makes the review hold what the form shows. */
+  edit?: { slug: string; result: BuildResult; drafts: Record<string, number> }
   onClose: () => void
   onCreated: (slug: string) => void
 }): React.JSX.Element {
-  const [urls, setUrls] = useState(() => props.initial?.mrs.join('\n') ?? '')
-  const [issues, setIssues] = useState(() => props.initial?.issues.join('\n') ?? '')
+  const edit = props.edit
+  const heldRemote = edit?.result.mrs.filter((m) => m.snapshot.info.ref.provider !== 'local') ?? []
+  const heldLocal = edit?.result.mrs.filter((m) => m.snapshot.info.ref.provider === 'local') ?? []
+  const [urls, setUrls] = useState(() => (edit ? heldRemote.map((m) => m.snapshot.info.url).join('\n') : (props.initial?.mrs.join('\n') ?? '')))
+  const [locals, setLocals] = useState<LocalGroup[]>([])
+  const [baseline, setBaseline] = useState<string | null>(null)
+  const heldFiles = edit?.result.issues.filter((i) => i.source === 'file') ?? []
+  const [dropFiles, setDropFiles] = useState<string[]>([])
+  const [issues, setIssues] = useState(() =>
+    edit
+      ? edit.result.issues
+          .filter((i) => i.source === 'jira')
+          .map((i) => i.key)
+          .join('\n')
+      : (props.initial?.issues.join('\n') ?? '')
+  )
   // Spec files picked in the dialog: a token for the main process, and the names to show.
   const [specs, setSpecs] = useState<{ pick: string; names: string[] } | null>(null)
   const [fileProblems, setFileProblems] = useState<{ slug: string; list: string[] } | null>(null)
   const [name, setName] = useState(() => {
+    if (edit) return edit.result.title
     const initial = props.initial
     if (!initial) {
       return ''
@@ -33,21 +52,24 @@ export function NewReview(props: {
   const [checked, setChecked] = useState<CheckResult | null>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
 
-  const parsedUrls = useMemo(() => parseUrlBox(urls), [urls])
+  // The folders that were ticked join the pasted URLs as lines, so the check and the creation read both the same way.
+  const allUrls = [urls, ...localLines(locals)].filter((l) => l.trim() !== '').join('\n')
+  const parsedUrls = useMemo(() => parseUrlBox(allUrls), [allUrls])
   const parsedIssues = useMemo(() => parseIssueBox(issues), [issues])
 
   // Field messages. An empty field shows its message only after a press of "Check".
   const urlMessages: string[] = [...parsedUrls.errors.map((e) => e.message)]
-  if (submitted && urls.trim() === '') urlMessages.push('Enter at least one change request URL.')
+  if (submitted && allUrls.trim() === '') urlMessages.push('Enter at least one change request URL.')
   if (parsedUrls.refs.length > MAX_URLS) urlMessages.push(`Send 1 to ${MAX_URLS} URLs.`)
   const issueMessages: string[] = [...parsedIssues.errors]
   if (parsedIssues.keys.length > MAX_ISSUES) issueMessages.push(`Send 1 to ${MAX_ISSUES} issue keys or URLs.`)
   const suggested = suggestReviewName({ issueKeys: parsedIssues.keys, refs: parsedUrls.refs })
   const effectiveName = name.trim() || suggested
-  const slug = slugFromName(effectiveName, existing)
-  const hasFieldError = urlMessages.length > 0 || issueMessages.length > 0 || effectiveName === '' || urls.trim() === ''
+  const slug = edit ? edit.slug : slugFromName(effectiveName, existing)
+  const hasFieldError = urlMessages.length > 0 || issueMessages.length > 0 || effectiveName === '' || allUrls.trim() === ''
 
-  const dirty = urls.trim() !== '' || issues.trim() !== '' || name.trim() !== ''
+  const state = JSON.stringify([allUrls, issues, name, dropFiles])
+  const dirty = edit ? baseline !== null && baseline !== state : allUrls.trim() !== '' || issues.trim() !== '' || name.trim() !== ''
   const close = (): void => (dirty && !checked ? setConfirmDiscard(true) : props.onClose())
 
   const check = async (taken: string[] = existing): Promise<void> => {
@@ -55,14 +77,47 @@ export function NewReview(props: {
     setError(null)
     if (hasFieldError) return
     setBusy(true)
-    const r = await api.reviews.check({ urls, issues, slug: slugFromName(effectiveName, taken) })
+    const r = await api.reviews.check({ urls: allUrls, issues, slug: edit ? edit.slug : slugFromName(effectiveName, taken), edit: edit !== undefined })
     setBusy(false)
     if (r.ok) setChecked(r.value)
     else setError(r.error)
   }
 
   // The slug of a new review is free among the reviews that exist. A request from outside the app then runs the check at once, and leaves Create to the reviewer. Ticked changes only fill the form, so the reviewer can add a name and issues first.
+  // Editing: each repo of the local changes is read again, so its worktrees and branches show with the held ones ticked.
   useEffect(() => {
+    if (!edit) return
+    let live = true
+    void (async () => {
+      const groups = new Map<string, LocalGroup>()
+      for (const m of heldLocal) {
+        const ref = m.snapshot.info.ref
+        const read = await api.local.inspect(ref.project)
+        // A folder that git cannot read any more still shows, so saving does not drop its change without a word.
+        const info = read.ok
+          ? read.value
+          : { root: ref.project, name: m.repo, picked: ref.project, defaultBranch: ref.base ?? null, branches: ref.base ? [ref.base] : [], worktrees: [] }
+        const group = groups.get(info.root) ?? { info, items: itemsOf(info).map((x) => ({ ...x, checked: false })) }
+        const base = ref.base ?? info.defaultBranch ?? ''
+        const held = { checked: true, base, uncommitted: ref.uncommitted === true }
+        const at = group.items.findIndex((x) => x.path === ref.project && x.branch === (ref.branch ?? null))
+        if (at >= 0) group.items[at] = { ...group.items[at], ...held }
+        else group.items.push({ path: ref.project, branch: ref.branch ?? null, kind: ref.project === info.root ? 'branch' : 'worktree', ...held })
+        groups.set(info.root, group)
+      }
+      if (!live) return
+      const list = [...groups.values()]
+      setLocals(list)
+      setBaseline(JSON.stringify([[urls, ...localLines(list)].filter((l) => l.trim() !== '').join('\n'), issues, name, []]))
+    })()
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (edit) return
     void api.reviews.list().then((list) => {
       const taken = list.map((r) => r.slug)
       setExisting(taken)
@@ -74,7 +129,16 @@ export function NewReview(props: {
   const create = async (): Promise<void> => {
     setBusy(true)
     setError(null)
-    const r = await api.reviews.create({ urls, issues, slug, title: effectiveName, overwrite: false, pick: specs?.pick })
+    const r = await api.reviews.create({
+      urls: allUrls,
+      issues,
+      slug,
+      title: effectiveName,
+      overwrite: edit !== undefined,
+      pick: specs?.pick,
+      edit: edit !== undefined,
+      dropFiles
+    })
     setBusy(false)
     if (!r.ok) return setError(r.error)
     const refused = Object.entries(r.value.problems).map(([name, why]) => `${name}: ${why}`)
@@ -104,14 +168,17 @@ export function NewReview(props: {
     else void check()
   }
 
+  const stays = new Set(checked?.mrs.filter((m) => !m.skipped).map((m) => m.key) ?? [])
+  const removed = edit ? [...edit.result.mrs.map((m) => m.key).filter((k) => !stays.has(k)), ...dropFiles] : []
+  const lostDrafts = removed.reduce((n, k) => n + (edit?.drafts[k] ?? 0), 0)
   const included = checked?.mrs.filter((m) => !m.skipped).length ?? 0
   const skipped = (checked?.mrs.length ?? 0) - included
 
   return (
-    <div className="modal-back" role="dialog" aria-modal="true" aria-label="New review" onKeyDown={onKey}>
+    <div className="modal-back" role="dialog" aria-modal="true" aria-label={edit ? 'Edit review' : 'New review'} onKeyDown={onKey}>
       <div className="modal">
         <header>
-          <h2>New review</h2>
+          <h2>{edit ? 'Edit review' : 'New review'}</h2>
           <button aria-label="Close" onClick={close}>
             ×
           </button>
@@ -154,6 +221,22 @@ export function NewReview(props: {
                   <span className="muted small">A .md, .txt or .html file with the spec. It counts as an issue.</span>
                 )}
               </span>
+              {heldFiles.length > 0 && (
+                <span className="heldspecs" data-testid="held-specs">
+                  {heldFiles.map((f) => (
+                    <span key={f.key} className={dropFiles.includes(f.key) ? 'heldspec gone' : 'heldspec'}>
+                      <span className="mono">{f.key}</span>
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => setDropFiles((d) => (d.includes(f.key) ? d.filter((k) => k !== f.key) : [...d, f.key]))}
+                      >
+                        {dropFiles.includes(f.key) ? 'Keep' : 'Remove'}
+                      </button>
+                    </span>
+                  ))}
+                </span>
+              )}
               {parsedIssues.merged > 0 && <span className="muted">{parsedIssues.merged} merged into the same key.</span>}
               {issueMessages.map((m) => (
                 <span key={m} className="bad-text">
@@ -164,7 +247,7 @@ export function NewReview(props: {
 
             <label className="field">
               <span className="labelrow">
-                <strong>Code changes</strong>
+                <strong>Remote changes</strong>
                 <span className={parsedUrls.refs.length > MAX_URLS ? 'bad-text' : 'muted'}>
                   {parsedUrls.refs.length} of {MAX_URLS}
                 </span>
@@ -189,6 +272,8 @@ export function NewReview(props: {
               ))}
             </label>
 
+            <LocalPicker groups={locals} onChange={setLocals} />
+
             {error && (
               <div className="detail bad-text" data-testid="check-error">
                 {error}
@@ -208,6 +293,12 @@ export function NewReview(props: {
             <p data-testid="check-summary">
               {included} {included === 1 ? 'change' : 'changes'} will be in the review, {skipped} skipped.
             </p>
+            {edit && removed.length > 0 && (
+              <p className="bad-text" data-testid="check-removed">
+                Leaving the review: {removed.join(', ')}.
+                {lostDrafts > 0 && ` ${lostDrafts} unsent ${lostDrafts === 1 ? 'draft' : 'drafts'} of ${removed.length === 1 ? 'it' : 'them'} will be deleted.`}
+              </p>
+            )}
             {error && <div className="detail bad-text">{error}</div>}
           </div>
         )}
@@ -230,7 +321,7 @@ export function NewReview(props: {
             </button>
           ) : (
             <button className="primary" data-testid="create" disabled={busy} onClick={() => void create()}>
-              Create and open
+              {edit ? 'Save changes' : 'Create and open'}
             </button>
           )}
         </footer>

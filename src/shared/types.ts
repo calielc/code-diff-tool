@@ -108,7 +108,11 @@ export interface CodeDiffApi {
     /** `draft` is true when the comment is a saved draft, which is removed after the post. */
     post(slug: string, comment: PendingComment, draft: boolean): Promise<Result<ThreadsAnswer>>
   }
-  notes: { delete(slug: string, mr: string, noteId: number): Promise<Result<ThreadsAnswer>> }
+  notes: {
+    delete(slug: string, mr: string, noteId: number): Promise<Result<ThreadsAnswer>>
+    /** Change the text of a note of the viewer. */
+    edit(slug: string, mr: string, noteId: number, body: string): Promise<Result<ThreadsAnswer>>
+  }
   threads: {
     resolve(slug: string, mr: string, thread: string, resolved: boolean): Promise<Result<true>>
     /** Reads the threads of one change again, for example after a submitted review text. */

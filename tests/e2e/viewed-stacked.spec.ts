@@ -134,6 +134,37 @@ test.afterEach(async () => {
   forge = undefined
 })
 
+test.describe('the change request count of the Stacked view', () => {
+  test('each file shows how many change requests change it, and a hover lists them', async () => {
+    const { app, page } = await launch()
+    try {
+      // Arrange and act: open the Stacked view
+      await show(page, 'Stacked')
+
+      // Assert: shared.txt is in two change requests, the others in one
+      const badge = (path: string): Locator => rows(page, path).getByTestId('stack-badge')
+      await expect(badge('shared.txt')).toHaveText('2')
+      await expect(badge('only11.txt')).toHaveText('1')
+      await expect(badge('only13.txt')).toHaveText('1')
+      const tip = (await badge('shared.txt').getAttribute('title')) ?? ''
+      expect(tip).toContain('In 2 change requests')
+      expect(tip).toContain('!11 Change 11')
+      expect(tip).toContain('!12 Change 12')
+      expect(tip).not.toContain('!13')
+
+      // Assert: the header of the open file has the same badge
+      await rows(page, 'shared.txt').click()
+      await expect(page.getByTestId('file-header').getByTestId('stack-badge')).toHaveText('2')
+
+      // Assert: Linear has no badge, because each file has one owner there
+      await show(page, 'Linear')
+      await expect(page.getByTestId('stack-badge')).toHaveCount(0)
+    } finally {
+      await app.close()
+    }
+  })
+})
+
 test.describe('viewed marks of the Stacked view', () => {
   test('a mark in Stacked shows under every MR in Linear, and an unmark under one MR clears Stacked', async () => {
     const { app, page } = await launch()

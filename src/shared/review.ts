@@ -175,10 +175,15 @@ export interface CheckResult {
   slugExists: boolean
 }
 
+/** The key that matches a change of a home list with the changes of a review: `<host>/<project>!<iid>`, in lower case. */
+export const reviewMrKey = (r: { host: string; project: string; iid: number }): string => `${r.host}/${r.project}!${r.iid}`.toLowerCase()
+
 export interface ReviewSummary {
   slug: string
   title: string | null
   mrCount: number | null
+  /** The `reviewMrKey` of each change of the review. Empty when review.json cannot be read. */
+  mrKeys: string[]
   issueCount: number | null
   /** Modification time of review.json, ISO 8601. */
   modifiedAt: string

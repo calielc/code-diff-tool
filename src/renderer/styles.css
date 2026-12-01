@@ -443,7 +443,7 @@ textarea {
   align-items: center;
   gap: 4px 6px;
 }
-/* The New review bar at the foot of the home page. It sticks to the bottom of the window while the list is long, and sits right under the list when the list is short. */
+/* The Start review bar at the foot of the home page. It sticks to the bottom of the window while the list is long, and sits right under the list when the list is short. */
 .newbar {
   position: sticky;
   bottom: 0;
@@ -1337,4 +1337,75 @@ tr.minegroup button.link {
 .heldspec.gone .mono {
   text-decoration: line-through;
   opacity: 0.6;
+}
+.inreview {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.badge-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  color: var(--ok);
+  border: 1px solid var(--ok);
+  background: transparent;
+  cursor: pointer;
+}
+.badge-btn:hover:not(:disabled) {
+  background: var(--ok);
+  color: var(--on-accent);
+}
+/* The Start review button with a list of the existing reviews. The list opens upward, because the bar is at the foot of the window. */
+.splitbtn {
+  position: relative;
+  display: inline-flex;
+}
+.splitbtn > button:first-child:not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.splitbtn > .caret {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid color-mix(in srgb, var(--on-accent) 40%, transparent);
+  padding: 0 10px;
+}
+.splitmenu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  min-width: 240px;
+  max-width: 360px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 30%);
+}
+.splitmenu li {
+  padding: 2px 6px;
+}
+.splitmenu li button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.splitmenu li button:hover {
+  background: var(--hover, color-mix(in srgb, var(--accent) 15%, transparent));
 }

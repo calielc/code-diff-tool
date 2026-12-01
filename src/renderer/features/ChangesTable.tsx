@@ -408,6 +408,8 @@ export interface ChangesTableProps {
   onCollapsed?: (next: Set<string>) => void
   /** An extra first column, for example a checkbox. */
   leading?: { header: React.ReactNode; cell: (row: ChangeRow) => React.ReactNode }
+  /** An extra last column, for example the review that holds the change. */
+  trailing?: { header: React.ReactNode; cell: (row: ChangeRow) => React.ReactNode }
   onAction?: (row: ChangeRow, action: RowAction) => void
   onSubmit?: (row: ChangeRow) => void
   /** The action that runs now, by row id. */
@@ -490,7 +492,7 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
   const anyState = Object.values(filters.states).some(Boolean)
   const approvals = approvalCounts(rows, anyState ? filters.states : { draft: true, opened: true, merged: true, closed: true })
   const ctx: CellContext = { stacks, busy: props.busy, errors: props.errors, onAction: props.onAction, onSubmit: props.onSubmit }
-  const columnCount = COLUMN_DEFS.length + (props.leading ? 1 : 0)
+  const columnCount = COLUMN_DEFS.length + (props.leading ? 1 : 0) + (props.trailing ? 1 : 0)
 
   return (
     <>
@@ -556,6 +558,7 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
                 </button>
               </th>
             ))}
+            {props.trailing && <th>{props.trailing.header}</th>}
           </tr>
         </thead>
         <tbody>
@@ -594,6 +597,7 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
                   {COLUMN_DEFS.map((c) => (
                     <Fragment key={c.key}>{c.cell(row, ctx)}</Fragment>
                   ))}
+                  {props.trailing && <td>{props.trailing.cell(row)}</td>}
                 </tr>
               ))
             ]

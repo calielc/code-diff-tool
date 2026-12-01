@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { DEFAULT_MINE_APPROVALS, DEFAULT_MINE_STATES, type MineItem, type MineRole } from '@shared/my-changes'
+import { reviewMrKey, type ReviewSummary } from '@shared/review'
+import { parseChangeUrl } from '@shared/provider'
 import { rowFromMine, rowFromSnapshot, type ChangeRow, type RowGroupMode } from '@shared/mr-rows'
 import { SORT_KEYS, type MrFilters, type MrSortKey } from '@shared/mr-table'
 import { parseChoice, parseFlags, parseList, parseSort } from '@shared/view-prefs'
@@ -49,6 +51,9 @@ export function MineList(props: {
   onToggle: (url: string) => void
   blocked: string | null
   onOpenPrereq: () => void
+  /** The reviews of the Reviews tab, to show which change is already in one. */
+  reviews: ReviewSummary[]
+  onOpenReview: (slug: string) => void
 }): React.JSX.Element {
   const { data, answers, request, refresh, reread, reload } = props.mine
   // Each tab has its own filters, group mode, sort and collapsed groups. The settings file keeps them, so the tab opens as it was left.
@@ -104,6 +109,34 @@ export function MineList(props: {
     setBusy((b) => without(b, url))
     setErrors((e) => ({ ...e, [url]: { action, message: error } }))
   }
+  // The reviews that hold each change, by the key of the change, newest first. An unreadable review holds nothing.
+  const reviewsOf = useMemo(() => {
+    const map = new Map<string, ReviewSummary[]>()
+    for (const r of [...props.reviews].sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt)))
+      for (const key of r.mrKeys) map.set(key, [...(map.get(key) ?? []), r])
+    return map
+  }, [props.reviews])
+  const reviewCell = (row: ChangeRow): React.ReactNode => {
+    const ref = parseChangeUrl(row.url)
+    const found = ref ? (reviewsOf.get(reviewMrKey({ host: ref.host, project: ref.project, iid: ref.iid })) ?? []) : []
+    if (found.length === 0) return <span className="muted">-</span>
+    return (
+      <span className="inreview">
+        {found.map((r) => (
+          <button
+            key={r.slug}
+            className="badge-btn"
+            data-testid="in-review"
+            disabled={!!props.blocked}
+            title={props.blocked ? `${props.blocked} is not ready, so reviews cannot open.` : `Open the review ${r.title ?? r.slug}`}
+            onClick={() => props.onOpenReview(r.slug)}
+          >
+            ✓ {r.title ?? r.slug} · Open
+          </button>
+        ))}
+      </span>
+    )
+  }
   const submitRow = rows.find((r) => r.url === submitFor)
 
   if (data && !data.hasAccess)
@@ -142,6 +175,7 @@ export function MineList(props: {
             <input type="checkbox" aria-label={`Select ${row.title}`} checked={props.picked.has(row.url)} onChange={() => props.onToggle(row.url)} />
           )
         }}
+        trailing={{ header: 'In review', cell: reviewCell }}
         onAction={(row, action) => void act(row, action)}
         onSubmit={(row) => setSubmitFor(row.url)}
         busy={busy}

@@ -17,6 +17,7 @@ import {
   type CheckedMr,
   type ReviewFile,
   type ReviewSummary,
+  reviewMrKey,
   reviewMrOf,
   parseIssueKey
 } from '@shared/review'
@@ -93,13 +94,14 @@ export async function listReviews(root: string, recent: { slug: string; openedAt
     const openedAt = recent.find((r) => r.slug === e.name)?.openedAt ?? null
     const parsed = await readReviewFile(root, e.name)
     if (!parsed.ok) {
-      out.push({ slug: e.name, title: null, mrCount: null, issueCount: null, modifiedAt, openedAt, unreadable: true })
+      out.push({ slug: e.name, title: null, mrCount: null, mrKeys: [], issueCount: null, modifiedAt, openedAt, unreadable: true })
       continue
     }
     out.push({
       slug: e.name,
       title: parsed.value.title?.trim() || null,
       mrCount: parsed.value.mrs.length, // a skipped MR does not count
+      mrKeys: parsed.value.mrs.map((m) => reviewMrKey({ host: m.host, project: m.projectPath, iid: m.iid })),
       issueCount: parsed.value.issues.length,
       modifiedAt,
       openedAt,

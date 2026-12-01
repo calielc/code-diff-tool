@@ -82,6 +82,21 @@ export function Home(props: {
       return next
     })
   // With changes ticked, the New review form opens with them. With none, it opens empty. Either way the reviewer fills in the name and the issues.
+  // The button of the foot bar has a list of the existing reviews, to add the picked changes to one of them.
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (e: MouseEvent | KeyboardEvent): void => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !menuRef.current?.contains(e.target as Node)) setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [menuOpen])
   const newReview = (): void => {
     setAutoCheck(false)
     setInitial(picked.size > 0 ? { mrs: [...picked], issues: [], title: '', review: '' } : null)
@@ -108,6 +123,10 @@ export function Home(props: {
 
   // The status of each review comes from the forges, so it arrives one review at a time, after the list. An old status stays on screen while a new one is read.
   const [statuses, setStatuses] = useState<StatusMap>({})
+  const existing = useMemo(
+    () => (reviews ?? []).filter((r) => !r.unreadable).sort((a, b) => (b.openedAt ?? b.modifiedAt).localeCompare(a.openedAt ?? a.modifiedAt)),
+    [reviews]
+  )
   const load = useCallback(async (force = false) => {
     const list = await api.reviews.list()
     setReviews(list)
@@ -204,7 +223,18 @@ export function Home(props: {
           ))}
         </div>
       </div>
-      {tab !== 'reviews' && <MineList role={tab} mine={mine} picked={picked} onToggle={toggle} blocked={props.blocked} onOpenPrereq={props.onOpenPrereq} />}
+      {tab !== 'reviews' && (
+        <MineList
+          role={tab}
+          mine={mine}
+          picked={picked}
+          onToggle={toggle}
+          blocked={props.blocked}
+          onOpenPrereq={props.onOpenPrereq}
+          reviews={reviews ?? []}
+          onOpenReview={props.onOpenReview}
+        />
+      )}
       {tab === 'reviews' && (
         <>
           {reviews === null && (
@@ -288,9 +318,48 @@ export function Home(props: {
 
       {/* The same button on the three tabs. The bar sticks to the bottom of the window when the page is long, and sits under the content when it is short. */}
       <div className="newbar">
-        <button className="primary" data-testid="new-review" disabled={!!props.blocked} title={gate} onClick={newReview}>
-          {picked.size > 0 ? `New review (${picked.size})` : 'New review'}
-        </button>
+        <div className="splitbtn" ref={menuRef}>
+          <button className="primary" data-testid="new-review" disabled={!!props.blocked} title={gate} onClick={newReview}>
+            {picked.size > 0 ? `Start review (${picked.size})` : 'Start review'}
+          </button>
+          {picked.size > 0 && existing.length > 0 && (
+            <>
+              <button
+                className="primary caret"
+                data-testid="new-review-menu"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label="Add the picked changes to an existing review"
+                disabled={!!props.blocked}
+                title={gate ?? 'Add the picked changes to an existing review'}
+                onClick={() => setMenuOpen((o) => !o)}
+              >
+                ▾
+              </button>
+              {menuOpen && (
+                <ul className="splitmenu" role="menu" data-testid="existing-reviews">
+                  <li className="muted small" role="presentation">
+                    Add {picked.size} {picked.size === 1 ? 'change' : 'changes'} to…
+                  </li>
+                  {existing.map((r) => (
+                    <li key={r.slug} role="none">
+                      <button
+                        role="menuitem"
+                        data-testid="existing-review"
+                        onClick={() => {
+                          setMenuOpen(false)
+                          setAddTo({ mrs: [...picked], issues: [], title: '', review: r.slug })
+                        }}
+                      >
+                        {r.title ?? r.slug}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       {addTo && (
@@ -299,6 +368,7 @@ export function Home(props: {
           onClose={() => setAddTo(null)}
           onDone={(slug) => {
             setAddTo(null)
+            setPicked(new Set())
             void load()
             props.onOpenReview(slug)
           }}

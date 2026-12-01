@@ -308,19 +308,19 @@ test('a ticked change that a pill hides stays ticked and still counts in Start r
   await pill(page, 'Draft').click()
   await page.getByRole('checkbox', { name: 'Select Cedar' }).check()
   await page.getByRole('checkbox', { name: 'Select Aspen' }).check()
-  await expect(page.getByTestId('new-review')).toHaveText('New review (2)')
+  await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
 
   // Act
   await pill(page, 'Draft').click()
 
   // Assert: Cedar is hidden but still counted
   await expect(row(page, 'Cedar')).toHaveCount(0)
-  await expect(page.getByTestId('new-review')).toHaveText('New review (2)')
+  await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
 
   // Act and assert: it is still ticked when it shows again
   await pill(page, 'Draft').click()
   await expect(page.getByRole('checkbox', { name: 'Select Cedar' })).toBeChecked()
-  await expect(page.getByTestId('new-review')).toHaveText('New review (2)')
+  await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
 })
 
 test('the pills count the reviewer tab by its own changes', async () => {
@@ -536,26 +536,26 @@ test('with no GitLab or GitHub access the tabs show the empty state with a butto
   await expect(page.getByRole('heading', { name: 'Prerequisites' })).toBeVisible()
 })
 
-test('New review shows the count of the ticked changes, and stays on with none ticked', async () => {
+test('Start review shows the count of the ticked changes, and stays on with none ticked', async () => {
   // Arrange
   const { page } = await start(baseFixture())
   await openTab(page, 'assigned')
   const start_ = page.getByTestId('new-review')
 
   // Assert: nothing ticked
-  await expect(start_).toHaveText('New review')
+  await expect(start_).toHaveText('Start review')
   await expect(row(page, 'Aspen').getByRole('checkbox', { name: 'Select Aspen' })).not.toBeChecked()
 
   // Act and assert
   await page.getByRole('checkbox', { name: 'Select Aspen' }).check()
   await expect(start_).toBeEnabled()
-  await expect(start_).toHaveText('New review (1)')
+  await expect(start_).toHaveText('Start review (1)')
   await page.getByRole('checkbox', { name: 'Select Birch' }).check()
-  await expect(start_).toHaveText('New review (2)')
+  await expect(start_).toHaveText('Start review (2)')
   await page.getByRole('checkbox', { name: 'Select Aspen' }).uncheck()
-  await expect(start_).toHaveText('New review (1)')
+  await expect(start_).toHaveText('Start review (1)')
   await page.getByRole('checkbox', { name: 'Select Birch' }).uncheck()
-  await expect(start_).toHaveText('New review')
+  await expect(start_).toHaveText('Start review')
 })
 
 test('the selection is shared by the two tabs, survives a change of tab, and a change with both roles counts once', async () => {
@@ -564,29 +564,29 @@ test('the selection is shared by the two tabs, survives a change of tab, and a c
   await openTab(page, 'assigned')
   await page.getByRole('checkbox', { name: 'Select Aspen' }).check()
   await page.getByRole('checkbox', { name: 'Select Elm' }).check()
-  await expect(page.getByTestId('new-review')).toHaveText('New review (2)')
+  await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
 
   // Act
   await openTab(page, 'reviewer')
 
   // Assert: the button is on this tab too, Elm is already ticked here, and it counts once
-  await expect(page.getByTestId('new-review')).toHaveText('New review (2)')
+  await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
   await expect(page.getByRole('checkbox', { name: 'Select Elm' })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: 'Select Linden' })).not.toBeChecked()
   await page.getByRole('checkbox', { name: 'Select Linden' }).check()
-  await expect(page.getByTestId('new-review')).toHaveText('New review (3)')
+  await expect(page.getByTestId('new-review')).toHaveText('Start review (3)')
 
   // Act and assert: back on the first tab, every tick is still there
   await openTab(page, 'assigned')
   await expect(page.getByRole('checkbox', { name: 'Select Aspen' })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: 'Select Elm' })).toBeChecked()
-  await expect(page.getByTestId('new-review')).toHaveText('New review (3)')
+  await expect(page.getByTestId('new-review')).toHaveText('Start review (3)')
 
   // Act and assert: unticking Elm here unticks it in the other tab too
   await page.getByRole('checkbox', { name: 'Select Elm' }).uncheck()
   await openTab(page, 'reviewer')
   await expect(page.getByRole('checkbox', { name: 'Select Elm' })).not.toBeChecked()
-  await expect(page.getByTestId('new-review')).toHaveText('New review (2)')
+  await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
 })
 
 test('New review opens the form with the urls of every ticked change from both tabs and runs the check, and the ticks clear when the form closes', async () => {
@@ -597,7 +597,7 @@ test('New review opens the form with the urls of every ticked change from both t
   await page.getByRole('checkbox', { name: 'Select Elm' }).check()
   await openTab(page, 'reviewer')
   await page.getByRole('checkbox', { name: 'Select Nettle' }).check()
-  await expect(page.getByTestId('new-review')).toHaveText('New review (3)')
+  await expect(page.getByTestId('new-review')).toHaveText('Start review (3)')
 
   // Act
   await page.getByTestId('new-review').click()
@@ -627,7 +627,7 @@ test('New review opens the form with the urls of every ticked change from both t
   await expect(dialog).toHaveCount(0)
 
   // Assert: nothing is ticked any more, in either tab
-  await expect(page.getByTestId('new-review')).toHaveText('New review')
+  await expect(page.getByTestId('new-review')).toHaveText('Start review')
   await expect(page.getByRole('checkbox', { name: 'Select Nettle' })).not.toBeChecked()
   await openTab(page, 'assigned')
   await expect(page.getByRole('checkbox', { name: 'Select Aspen' })).not.toBeChecked()
@@ -961,7 +961,7 @@ test.describe('the lists reload by themselves while a list tab is shown', () => 
     await pill(page, 'Open').click()
     await modeBtn(page, 'No group').click()
     await page.getByRole('checkbox', { name: 'Select Cedar' }).check()
-    await expect(page.getByTestId('new-review')).toHaveText('New review (1)')
+    await expect(page.getByTestId('new-review')).toHaveText('Start review (1)')
     const afterLoad = mineCalls(f)
     const added: SeedChange = { provider: 'github', project: GH, iid: 42, title: 'Quince', state: 'draft', author: 'lee', updatedAt: ago(0.1), assigned: true }
     f.setFixture(baseFixture([...SEED, added]))
@@ -973,7 +973,7 @@ test.describe('the lists reload by themselves while a list tab is shown', () => 
     await expect(row(page, 'Quince')).toHaveCount(1)
     expect(mineCalls(f)).toBeGreaterThan(afterLoad)
     await expect(page.getByRole('checkbox', { name: 'Select Cedar' })).toBeChecked()
-    await expect(page.getByTestId('new-review')).toHaveText('New review (1)')
+    await expect(page.getByTestId('new-review')).toHaveText('Start review (1)')
     await expect(pill(page, 'Draft')).toHaveAttribute('aria-pressed', 'true')
     await expect(pill(page, 'Open')).toHaveAttribute('aria-pressed', 'false')
     await expect(pill(page, 'Draft')).toContainText('3')
@@ -1583,7 +1583,7 @@ test.describe('collapsing the groups', () => {
     const { page } = await start(baseFixture(), { clock: true })
     await openTab(page, 'assigned')
     await row(page, 'Aspen').getByRole('checkbox').check()
-    await expect(page.getByTestId('new-review')).toHaveText('New review (1)')
+    await expect(page.getByTestId('new-review')).toHaveText('Start review (1)')
 
     // Act
     await toggle(page, 'Open').click()
@@ -1596,7 +1596,7 @@ test.describe('collapsing the groups', () => {
     await expect(page.getByTestId('group-row')).toHaveCount(1)
     await expect(toggle(page, 'Open')).toHaveAttribute('aria-expanded', 'false')
     await expect(rows(page)).toHaveCount(0)
-    await expect(page.getByTestId('new-review')).toHaveText('New review (1)')
+    await expect(page.getByTestId('new-review')).toHaveText('Start review (1)')
     await toggle(page, 'Open').click()
     await expect(row(page, 'Aspen').getByRole('checkbox')).toBeChecked()
   })
@@ -1725,7 +1725,7 @@ test.describe('grouping by repo', () => {
     await expect(toggle(page, 'team/backend/x')).toHaveAttribute('aria-expanded', 'false')
     await expect(toggle(page, 'team/backend/x')).toHaveText('▾')
     await expect(toggle(page, 'acme/web')).toHaveText('▴')
-    await expect(page.getByTestId('new-review')).toHaveText('New review (1)')
+    await expect(page.getByTestId('new-review')).toHaveText('Start review (1)')
   })
 
   test('a collapsed group is kept for each mode: collapsing Open in State mode collapses nothing in Repo mode, and it is still collapsed back in State mode', async () => {
@@ -1990,7 +1990,7 @@ test.describe('the approval filter', () => {
     await expect(apill(page, 'Not approved')).toHaveAttribute('aria-pressed', 'false')
     expect(await sortedTitles(page)).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'])
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*Open\s*·\s*5$/])
-    await expect(page.getByTestId('new-review')).toHaveText('New review')
+    await expect(page.getByTestId('new-review')).toHaveText('Start review')
 
     // Act and assert: a state pill still filters
     await pill(page, 'Open').click()
@@ -2191,19 +2191,19 @@ test.describe('the approval filter', () => {
     await snapshotsLoaded(page)
     await page.getByRole('checkbox', { name: 'Select Alpha' }).check()
     await page.getByRole('checkbox', { name: 'Select Charlie' }).check()
-    await expect(page.getByTestId('new-review')).toHaveText('New review (2)')
+    await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
 
     // Act
     await apill(page, 'Approved').click()
 
     // Assert: Alpha is hidden but still counted
     await expect(row(page, 'Alpha')).toHaveCount(0)
-    await expect(page.getByTestId('new-review')).toHaveText('New review (2)')
+    await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
 
     // Act and assert: it is still ticked when it shows again
     await apill(page, 'Approved').click()
     await expect(page.getByRole('checkbox', { name: 'Select Alpha' })).toBeChecked()
-    await expect(page.getByTestId('new-review')).toHaveText('New review (2)')
+    await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
   })
 })
 
@@ -2276,7 +2276,7 @@ test.describe('grouping by approval', () => {
     await expect(toggle(page, 'Not approved')).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*Approved\s*·\s*3$/, /^[▴▾]?\s*Not approved\s*·\s*2$/])
     expect(await sortedTitles(page)).toEqual(['Charlie', 'Echo'])
-    await expect(page.getByTestId('new-review')).toHaveText('New review (1)')
+    await expect(page.getByTestId('new-review')).toHaveText('Start review (1)')
 
     // Act and assert
     await toggle(page, 'Approved').click()
@@ -2547,7 +2547,7 @@ test.describe('the shared table of the MR list', () => {
     await expect.poll(opened).toEqual([glUrl(1)])
     await expect(page.getByRole('checkbox', { name: 'Select Aspen' })).not.toBeChecked()
     await expect(page.getByTestId('new-review')).toBeEnabled()
-    await expect(page.getByTestId('new-review')).toHaveText('New review')
+    await expect(page.getByTestId('new-review')).toHaveText('Start review')
 
     // Act
     await cellAt(row(page, 'Birch'), 'Change request').locator('a').click()
@@ -2555,7 +2555,7 @@ test.describe('the shared table of the MR list', () => {
     // Assert: the GitHub address, and the first one is not opened again
     await expect.poll(opened).toEqual([glUrl(1), ghUrl(21)])
     await expect(page.getByRole('checkbox', { name: 'Select Birch' })).not.toBeChecked()
-    await expect(page.getByTestId('new-review')).toHaveText('New review')
+    await expect(page.getByTestId('new-review')).toHaveText('Start review')
   })
 
   test('a click on the change request link of a ticked row keeps the row ticked and keeps the count', async () => {
@@ -2571,7 +2571,7 @@ test.describe('the shared table of the MR list', () => {
     // Assert
     await expect.poll(opened).toEqual([glUrl(1)])
     await expect(page.getByRole('checkbox', { name: 'Select Aspen' })).toBeChecked()
-    await expect(page.getByTestId('new-review')).toHaveText('New review (1)')
+    await expect(page.getByTestId('new-review')).toHaveText('Start review (1)')
   })
 
   test('sorting by MR orders by the number as a number, so 9 comes before 10 and 100, and equal numbers go to the newest update and then the address, in both directions', async () => {
@@ -3815,7 +3815,7 @@ test.describe('actions on the home rows', () => {
       await expect(dialog(page)).toHaveCount(0, WAIT)
       await expect(page.getByLabel('Select Acacia')).not.toBeChecked()
       await expect(page.getByLabel('Select Ebony')).toBeChecked()
-      await expect(page.getByTestId('new-review')).toHaveText('New review (1)')
+      await expect(page.getByTestId('new-review')).toHaveText('Start review (1)')
     })
   })
 
@@ -3875,7 +3875,7 @@ test.describe('actions on the home rows', () => {
       const { page } = await startActions()
       await page.getByLabel('Select Acacia').check()
       await page.getByLabel('Select Camphor').check()
-      await expect(page.getByTestId('new-review')).toHaveText('New review (2)')
+      await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
 
       // Act
       await approveBtn(page, 'Acacia').click()
@@ -3889,7 +3889,7 @@ test.describe('actions on the home rows', () => {
       await expect(page.getByLabel('Select Acacia')).toBeChecked()
       await expect(page.getByLabel('Select Camphor')).toBeChecked()
       await expect(page.getByLabel('Select Ebony')).not.toBeChecked()
-      await expect(page.getByTestId('new-review')).toHaveText('New review (2)')
+      await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
     })
   })
 

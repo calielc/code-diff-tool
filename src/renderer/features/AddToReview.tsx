@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { LaunchRequest } from '@shared/launch'
 import { api } from '../api'
 
-/** A request from outside the app names an existing review: show what it brings, and add it when the reviewer agrees. */
+/** A request names an existing review, from outside the app or from the lists of changes: show what it brings, and add it when the reviewer agrees. */
 export function AddToReview(props: { request: LaunchRequest; onClose: () => void; onDone: (slug: string) => void }): React.JSX.Element {
   const { request } = props
   const [busy, setBusy] = useState(false)
@@ -28,7 +28,7 @@ export function AddToReview(props: { request: LaunchRequest; onClose: () => void
             ×
           </button>
         </header>
-        <p className="muted">Another program asked to add these to an existing review. What the review holds now stays.</p>
+        <p className="muted">These will be added to the existing review. What the review holds now stays.</p>
         {request.mrs.length > 0 && (
           <>
             <strong>Changes</strong>

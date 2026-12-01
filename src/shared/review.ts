@@ -273,6 +273,18 @@ export function suggestReviewName(input: { issueKeys: string[]; refs: ChangeRef[
   return first ? (first.provider === 'local' ? changeLabel(first) : `${first.project.slice(first.project.lastIndexOf('/') + 1)}-${first.iid}`) : ''
 }
 
+/** A review name for the comparison: one space between the words, and no difference between capitals and small letters. */
+export const nameKey = (name: string): string => name.trim().replace(/\s+/g, ' ').toLowerCase()
+
+/** The slug of the review that already has this name, or null. The name of a review is its title, or its slug when it has no title. `except` is the review that is being edited, which may keep its own name. */
+export function reviewWithName(name: string, reviews: { slug: string; title: string | null }[], except?: string): string | null {
+  const key = nameKey(name)
+  if (key === '') return null
+  return reviews.find((r) => r.slug !== except && nameKey(r.title ?? r.slug) === key)?.slug ?? null
+}
+
+export const nameTakenMessage = (name: string): string => `A review named "${name.trim()}" already exists. Choose another name.`
+
 /** A folder name made from a review name, free among the existing slugs. */
 export function slugFromName(name: string, existing: string[]): string {
   const base =

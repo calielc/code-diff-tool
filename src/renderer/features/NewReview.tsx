@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { itemsOf, localLines, type LocalGroup } from '@shared/local'
-import { MAX_ISSUES, MAX_URLS, parseIssueBox, parseUrlBox, slugFromName, suggestReviewName, type BuildResult, type CheckResult } from '@shared/review'
+import {
+  MAX_ISSUES,
+  MAX_URLS,
+  parseIssueBox,
+  parseUrlBox,
+  nameTakenMessage,
+  reviewWithName,
+  slugFromName,
+  suggestReviewName,
+  type BuildResult,
+  type CheckResult
+} from '@shared/review'
 import type { LaunchRequest } from '@shared/launch'
 import { api } from '../api'
 import { LocalPicker } from './LocalPicker'
@@ -46,6 +57,7 @@ export function NewReview(props: {
     )
   })
   const [existing, setExisting] = useState<string[]>([])
+  const [others, setOthers] = useState<{ slug: string; title: string | null }[]>([])
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -66,7 +78,9 @@ export function NewReview(props: {
   const suggested = suggestReviewName({ issueKeys: parsedIssues.keys, refs: parsedUrls.refs })
   const effectiveName = name.trim() || suggested
   const slug = edit ? edit.slug : slugFromName(effectiveName, existing)
-  const hasFieldError = urlMessages.length > 0 || issueMessages.length > 0 || effectiveName === '' || allUrls.trim() === ''
+  // Two reviews never share a name. A review that is edited may keep its own.
+  const nameClash = reviewWithName(effectiveName, others, edit?.slug) !== null
+  const hasFieldError = urlMessages.length > 0 || issueMessages.length > 0 || effectiveName === '' || allUrls.trim() === '' || nameClash
 
   const state = JSON.stringify([allUrls, issues, name, dropFiles])
   const dirty = edit ? baseline !== null && baseline !== state : allUrls.trim() !== '' || issues.trim() !== '' || name.trim() !== ''
@@ -117,8 +131,9 @@ export function NewReview(props: {
   }, [])
 
   useEffect(() => {
-    if (edit) return
     void api.reviews.list().then((list) => {
+      setOthers(list.map((r) => ({ slug: r.slug, title: r.title })))
+      if (edit) return
       const taken = list.map((r) => r.slug)
       setExisting(taken)
       if (props.initial && props.autoCheck) void check(taken)
@@ -195,6 +210,11 @@ export function NewReview(props: {
                 placeholder={suggested ? `Defaults to ${suggested}` : 'Name of the review'}
                 onChange={(e) => setName(e.target.value)}
               />
+              {nameClash && (
+                <span className="bad-text" data-testid="name-taken">
+                  {nameTakenMessage(effectiveName)}
+                </span>
+              )}
               {submitted && effectiveName === '' && (
                 <span className="bad-text" data-testid="name-error">
                   Enter a name, or add an issue or a change.

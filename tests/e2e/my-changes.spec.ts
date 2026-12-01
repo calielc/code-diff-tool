@@ -75,7 +75,7 @@ async function start(
 const ROWS = 'tr[data-testid^="mr-"]'
 const rows = (page: Page): Locator => page.locator(ROWS)
 const row = (page: Page, title: string): Locator => rows(page).filter({ hasText: title })
-/** The 15 columns, left to right: the checkbox column has no header text. */
+/** The 16 columns, left to right: the checkbox column has no header text, and the last column, In review, has no sort button. */
 const HEADERS = [
   '',
   'Repository',
@@ -91,7 +91,8 @@ const HEADERS = [
   'Created',
   'Updated',
   'Merged',
-  'State'
+  'State',
+  'In review'
 ]
 const SORT_KEYS = [
   'repo',
@@ -2368,7 +2369,7 @@ const MR_SEED: SeedChange[] = [
 ]
 
 test.describe('the shared table of the MR list', () => {
-  test('both tabs show the 15 columns: the checkbox and the 14 of the MR list, in that order', async () => {
+  test('both tabs show the 16 columns: the checkbox, the 14 of the MR list and In review, in that order', async () => {
     // Arrange
     const { page } = await start(baseFixture())
 
@@ -2381,7 +2382,7 @@ test.describe('the shared table of the MR list', () => {
     // Assert
     expect(assigned).toEqual(HEADERS)
     expect(reviewer).toEqual(HEADERS)
-    expect(HEADERS).toHaveLength(15)
+    expect(HEADERS).toHaveLength(16)
   })
 
   test('the header of the checkbox column has no button, and every other header is a sort button with the id sort-<key>', async () => {

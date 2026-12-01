@@ -1409,3 +1409,20 @@ tr.minegroup button.link {
 .splitmenu li button:hover {
   background: var(--hover, color-mix(in srgb, var(--accent) 15%, transparent));
 }
+/* In Stacked, the number of change requests that change a file. It has its own shape and the accent colour, so it is not mistaken for a thread chip or a status badge. */
+.stackbadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 0 6px 0 5px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  cursor: help;
+  flex: none;
+}

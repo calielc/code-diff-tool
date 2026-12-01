@@ -61,6 +61,8 @@ interface Entry {
   mrKey: string | null
   /** The changes of the part, in Stacked. */
   partMrs: string[]
+  /** The changes of the part that change this file, in Stacked. Empty in Linear. */
+  touchedBy: { label: string; title: string }[]
   /** The change and the commit whose code the line chat reads. */
   chatMr: string
   chatSha: string
@@ -77,6 +79,23 @@ interface TreeNode {
   chip?: string
   children: TreeNode[]
   entry?: Entry
+}
+
+/** In Stacked, how many change requests of the part change a file. A hover lists them. Nothing shows in Linear, where a file has one owner. */
+function StackBadge(props: { touchedBy: Entry['touchedBy'] }): React.JSX.Element | null {
+  const { touchedBy } = props
+  if (touchedBy.length === 0) return null
+  const tip = `In ${touchedBy.length} change ${touchedBy.length === 1 ? 'request' : 'requests'}:\n${touchedBy.map((t) => `${t.label} ${t.title}`).join('\n')}`
+  return (
+    <span className="stackbadge" title={tip} data-testid="stack-badge" aria-label={tip.replace(/\n/g, ', ')}>
+      <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+        <path d="M8 2 14 5 8 8 2 5Z" />
+        <path d="m2 8 6 3 6-3" />
+        <path d="m2 11 6 3 6-3" />
+      </svg>
+      {touchedBy.length}
+    </span>
+  )
 }
 
 function save(key: string, value: unknown): void {
@@ -119,6 +138,7 @@ function entriesOf(result: BuildResult, view: ViewName): Entry[] {
         scope: `${m.key} · ${m.repo}`,
         mrKey: m.key,
         partMrs: [],
+        touchedBy: [],
         chatMr: m.key,
         chatSha: m.snapshot.info.diffRefs.head,
         stateChip: ({ merged: 'Merged', closed: 'Closed', opened: 'Open', locked: 'Locked' } as Record<string, string>)[m.snapshot.info.state]
@@ -131,6 +151,11 @@ function entriesOf(result: BuildResult, view: ViewName): Entry[] {
     partNo.set(p.repo, n)
     const nums = p.mrs.map((k) => labelOf(result, k))
     const label = p.mrs.length > 3 ? `${nums[0]} … (${p.mrs.length} change requests)` : nums.join(', ')
+    const touchedBy = (file: FileObject): Entry['touchedBy'] =>
+      p.mrs.flatMap((k) => {
+        const m = result.mrs.find((x) => x.key === k)
+        return m?.files.some((f) => f.path === file.path || f.oldPath === file.path) ? [{ label: labelOf(result, k), title: m.snapshot.info.title }] : []
+      })
     return p.files.map((file) => ({
       id: stackedId(partIdOf(p.repo, n), file.path),
       repo: p.repo,
@@ -141,6 +166,7 @@ function entriesOf(result: BuildResult, view: ViewName): Entry[] {
       scope: `stacked · ${p.repo} · ${nums.join(', ')}`,
       mrKey: null,
       partMrs: p.mrs,
+      touchedBy: touchedBy(file),
       chatMr: p.mrs[0],
       chatSha: p.headSha ?? ''
     }))
@@ -613,6 +639,7 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
             <span className="tname" title={nameTip(n)}>
               {n.name}
             </span>
+            <StackBadge touchedBy={n.entry.touchedBy} />
             {tc.total > 0 && (
               <span className={`chip ${tc.open > 0 ? 'openchip' : 'resolved'}`} title={`${tc.open} open of ${tc.total} thread(s)`} data-testid="thread-chip">
                 💬 {tc.open}/{tc.total}
@@ -1561,6 +1588,7 @@ function FileBody(props: {
             <span className="fdir">{dirOf(file.path)}</span>
             <strong>{nameOf(file.path)}</strong>
           </span>
+          <StackBadge touchedBy={entry.touchedBy} />
           <span className="grow" />
           {entry.mrKey && (
             <span className="commits" data-testid="commit-chips">

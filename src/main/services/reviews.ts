@@ -17,7 +17,9 @@ import {
   type CheckedMr,
   type ReviewFile,
   type ReviewSummary,
+  nameTakenMessage,
   reviewMrKey,
+  reviewWithName,
   reviewMrOf,
   parseIssueKey
 } from '@shared/review'
@@ -190,6 +192,9 @@ export interface CreateInput extends CheckInput {
 
 /** Step 2: write review.json and nothing else (file 00 section 3.3.6). Comments, sections and Claude results of an old review stay. */
 export async function createReview(root: string, input: CreateInput): Promise<Result<{ slug: string }>> {
+  // Two reviews never share a name. A review that is replaced or edited may keep its own, and a slug that is taken has its own error below.
+  const name = input.title.trim() || input.slug
+  if (reviewWithName(name, await listReviews(root, []), input.slug) !== null) return { ok: false, error: nameTakenMessage(name) }
   const checked = await checkReview(root, input)
   if (!checked.ok) return checked
   if (checked.value.slugExists && !input.overwrite) return { ok: false, error: `A review named "${input.slug}" exists.` }
@@ -288,6 +293,7 @@ export async function renameReview(root: string, slug: string, title: string): P
   const clean = title.trim().slice(0, 200).trim()
   if (!clean) return { ok: false, error: 'Enter a name.' }
   if (!SLUG_RE.test(slug)) return { ok: false, error: `'${slug}' is not a slug.` }
+  if (reviewWithName(clean, await listReviews(root, []), slug) !== null) return { ok: false, error: nameTakenMessage(clean) }
   const file = join(reviewDir(root, slug), 'review.json')
   return withLock(async () => {
     let content: Record<string, unknown>

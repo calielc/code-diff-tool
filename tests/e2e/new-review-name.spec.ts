@@ -88,16 +88,29 @@ test('a typed name with spaces and a slash makes a slug and keeps the typed text
   await close()
 })
 
-test('a second review with the same name gets -2 and leaves the first alone', async () => {
+test('a second review cannot use the name of the first, in any case, and the first stays alone', async () => {
   const { env, page, close } = await start()
   await createFrom(page, { name: 'Same name' })
   const first = JSON.stringify(readReview(env, 'Same-name'))
   await page.getByRole('button', { name: '← Reviews' }).click()
   await page.getByTestId('new-review').click()
-  await createFrom(page, { name: 'Same name' })
-  expect(reviewFolders(env)).toEqual(['Same-name', 'Same-name-2'])
+  await expect(page.getByTestId('name')).toBeVisible({ timeout: SHORT })
+
+  await page.getByTestId('name').fill('  same   NAME ')
+  await page.getByTestId('urls').fill(URL_X)
+
+  await expect(page.getByTestId('name-taken')).toHaveText('A review named "same   NAME" already exists. Choose another name.')
+  await page.getByTestId('check').click()
+  await expect(page.getByTestId('create')).toHaveCount(0)
+  expect(reviewFolders(env)).toEqual(['Same-name'])
   expect(JSON.stringify(readReview(env, 'Same-name'))).toBe(first)
-  expect(readReview(env, 'Same-name-2').title).toBe('Same name')
+
+  await page.getByTestId('name').fill('Other name')
+  await expect(page.getByTestId('name-taken')).toHaveCount(0)
+  await page.getByTestId('check').click()
+  await page.getByTestId('create').click()
+  await expect(page.getByTestId('mrs-tab')).toBeVisible()
+  expect(reviewFolders(env)).toEqual(['Other-name', 'Same-name'])
   await close()
 })
 

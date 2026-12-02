@@ -1,4 +1,5 @@
 // Pure helpers of the Code changes tab (the MR table). Rules: section 4 of the reference spec.
+import { relativeTime } from './relative-time'
 import type { ChangeState, PipelineJob, ReviewerState, Thread } from './provider'
 
 /** What the stack rule needs from one MR. The array order is the review order. */
@@ -175,23 +176,12 @@ export function mrVisible(mr: { state: ChangeState; draft: boolean; approverCoun
   return stateOk && approvalOk
 }
 
-/** The date cell. `now` and `timeZone` are seams: they default to the current time and the time zone of the computer. */
+/** The date cell: the time as people say it ("5 minutes ago"), and the full date and time for the tooltip. `now` and `timeZone` are seams: they default to the current time and the time zone of the computer. */
 export function formatMrDate(iso: string | null, now: Date = new Date(), timeZone?: string): { text: string; title: string } {
   const date = iso ? new Date(iso) : null
   if (!iso || !date) return { text: '–', title: '' }
   if (Number.isNaN(date.getTime())) return { text: iso, title: iso }
-  const parts = (d: Date): Record<string, string> =>
-    Object.fromEntries(
-      new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-        .formatToParts(d)
-        .map((p) => [p.type, p.value])
-    )
-  const p = parts(date)
-  const year = p.year === parts(now).year ? '' : `, ${p.year}`
-  return {
-    text: `${p.month} ${p.day}${year}, ${p.hour}:${p.minute}`,
-    title: date.toLocaleString('en-US', { timeZone, dateStyle: 'full', timeStyle: 'short' })
-  }
+  return { text: relativeTime(iso, now), title: date.toLocaleString('en-US', { timeZone, dateStyle: 'full', timeStyle: 'short' }) }
 }
 
 export interface CommentsCell {

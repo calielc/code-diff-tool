@@ -3,7 +3,7 @@ import type { PendingComment } from '@shared/comments'
 import type { Thread } from '@shared/provider'
 import { api } from '../api'
 import { useReview } from './review-context'
-import { Avatar, Markdown, formatDate } from './ui'
+import { Avatar, Markdown, When } from './ui'
 
 /** The comment editor row (file 02 section 7). Ctrl+Enter posts. A failed post keeps the text. */
 export function CommentForm(props: {
@@ -152,7 +152,7 @@ export function ThreadCard(props: { mrKey: string; thread: Thread; mrOpen: boole
             <div key={n.id} className="note">
               <div className="notehead">
                 <Avatar user={n.author} people={r.people} viewer={r.viewer} />
-                <span className="muted small">{formatDate(n.createdAt)}</span>
+                <When className="muted small" iso={n.createdAt} />
                 {n.author === r.viewer && editing?.id !== n.id && (
                   <button className="link small" disabled={busy !== null} onClick={() => setEditing({ id: n.id, text: n.body })}>
                     Edit

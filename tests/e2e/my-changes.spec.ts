@@ -188,6 +188,31 @@ test('Owned by me lists only the changes assigned to the user, from GitLab and G
   await expect(cellAt(row(page, 'Birch'), 'Author').locator('.avatar')).toHaveAttribute('data-user', 'bob')
 })
 
+test('a right click on a link offers to open it in the browser or to copy its address', async () => {
+  // Arrange
+  const { page } = await start(baseFixture())
+  await openTab(page, 'assigned')
+  await showAll(page)
+
+  // Act
+  await cellAt(row(page, 'Aspen'), 'Change request').getByRole('link').click({ button: 'right' })
+
+  // Assert
+  await expect(page.getByTestId('link-menu')).toBeVisible()
+  await expect(page.getByTestId('link-open')).toHaveText('Open link in browser')
+  await page.getByTestId('link-copy').click()
+  await expect(page.getByTestId('link-menu')).toHaveCount(0)
+  expect(await app!.evaluate(({ clipboard }) => clipboard.readText())).toBe(glUrl(1))
+
+  // A right click elsewhere shows no menu, and Escape closes the menu
+  await cellAt(row(page, 'Aspen'), 'Title').click({ button: 'right' })
+  await expect(page.getByTestId('link-menu')).toHaveCount(0)
+  await cellAt(row(page, 'Aspen'), 'Change request').getByRole('link').click({ button: 'right' })
+  await expect(page.getByTestId('link-menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('link-menu')).toHaveCount(0)
+})
+
 test('I am the reviewer lists only the changes with the user as reviewer, found by review-requested and by reviewed-by on GitHub', async () => {
   // Arrange
   const { page } = await start(baseFixture())
@@ -2463,7 +2488,7 @@ test.describe('the shared table of the MR list', () => {
     await expect(cellAt(alder, 'Title')).toHaveText('Alder')
     await expect(cellAt(alder, 'Author').locator('.avatar')).toHaveAttribute('data-user', 'ann')
     expect(await usersIn(cellAt(alder, 'Reviewers'))).toEqual(['bob', 'cy'])
-    await expect(cellAt(alder, 'Updated')).toHaveText(/\d/)
+    await expect(cellAt(alder, 'Updated')).toHaveText(RELATIVE_TEXT)
     await expect(cellAt(alder, 'Updated')).not.toHaveText('…')
     await expect(cellAt(alder, 'State').locator('.statepill')).toHaveText('Open')
 
@@ -2477,7 +2502,7 @@ test.describe('the shared table of the MR list', () => {
       await expect(cellAt(row(page, title), 'Pipeline')).toHaveText('–')
       await expect(cellAt(row(page, title), 'Your review')).toContainText('Not reviewed by you yet')
       await expect(cellAt(row(page, title), 'Comments')).toContainText('No threads')
-      await expect(cellAt(row(page, title), 'Created')).toHaveText(/^[A-Z][a-z]{2} \d{1,2}(, \d{4})?, \d\d:\d\d$/)
+      await expect(cellAt(row(page, title), 'Created')).toHaveText(RELATIVE_TEXT)
       await expect(cellAt(row(page, title), 'Merged')).toHaveText('–')
       await expect(cellAt(row(page, title), 'Title')).toContainText(/feat-\d+ → main/)
     }
@@ -2668,7 +2693,10 @@ test.describe('the shared table of the MR list', () => {
 const YEAR = new Date().getFullYear()
 /** A time of this year at 12:00 UTC, so the day shows the same in every time zone but the extreme ones, and the year is left out of the text. */
 const at = (month: number, day: number): string => new Date(Date.UTC(YEAR, month - 1, day, 12)).toISOString()
-const DATE_TEXT = (month: string, day: number): RegExp => new RegExp(`^${month} ${day}, \\d\\d:\\d\\d$`)
+// The cell shows the time as people say it, so the fixed date of a fixture is checked in the tooltip, which has the full date and time.
+const FULL_MONTH: Record<string, string> = { Mar: 'March', Apr: 'April', May: 'May' }
+const DATE_TITLE = (month: string, day: number): RegExp => new RegExp(`${FULL_MONTH[month]} ${day}, \\d{4} at `)
+const RELATIVE_TEXT = /^(just now|yesterday|(\d+|an?|half an) .*ago)$/
 
 const FULL_SEED: SeedChange[] = [
   {
@@ -2758,7 +2786,7 @@ test.describe('the snapshot of the shown rows', () => {
     await expect(cellAt(r, 'Your review').getByRole('button')).toHaveText(['Submit review', 'Approve'])
     await expect(cellAt(r, 'Comments').locator('.threadchip')).toHaveText('💬 2/3')
     await expect(cellAt(r, 'Comments')).toContainText('2 open, 1 resolved')
-    await expect(cellAt(r, 'Created')).toHaveText(DATE_TEXT('Mar', 4))
+    await expect(cellAt(r, 'Created')).toHaveAttribute('title', DATE_TITLE('Mar', 4))
     await expect(cellAt(r, 'Merged')).toHaveText('–')
     await expect(cellAt(r, 'State').locator('.statepill')).toHaveText('Open')
     await expect(cellAt(r, 'State').locator('.automerge')).toHaveText('Auto-merge')
@@ -2786,7 +2814,7 @@ test.describe('the snapshot of the shown rows', () => {
     await expect(cellAt(r, 'Your review').getByRole('button')).toHaveText(['Submit review', 'Revoke approval'])
     await expect(cellAt(r, 'Comments').locator('.threadchip')).toHaveText('💬 0/2')
     await expect(cellAt(r, 'Comments')).toContainText('all resolved')
-    await expect(cellAt(r, 'Created')).toHaveText(DATE_TEXT('May', 20))
+    await expect(cellAt(r, 'Created')).toHaveAttribute('title', DATE_TITLE('May', 20))
     await expect(cellAt(r, 'Merged')).toHaveText('–')
     await expect(cellAt(r, 'State').locator('.automerge')).toHaveCount(0)
   })
@@ -2802,8 +2830,8 @@ test.describe('the snapshot of the shown rows', () => {
 
     // Assert
     const r = row(page, 'Glmerged')
-    await expect(cellAt(r, 'Created')).toHaveText(DATE_TEXT('Mar', 7))
-    await expect(cellAt(r, 'Merged')).toHaveText(DATE_TEXT('Apr', 9))
+    await expect(cellAt(r, 'Created')).toHaveAttribute('title', DATE_TITLE('Mar', 7))
+    await expect(cellAt(r, 'Merged')).toHaveAttribute('title', DATE_TITLE('Apr', 9))
     await expect(cellAt(r, 'Title')).toContainText('feat-m → main')
     await expect(r.getByTestId(`branch-${glUrl(702)}`)).toHaveCount(0)
     await expect(cellAt(r, 'Your review')).toContainText('Merged, no approval')
@@ -3173,7 +3201,7 @@ test.describe('the snapshot of the shown rows', () => {
     // Arrange
     const { page } = await start(changesFixture(CREATED_SEED))
     await openTab(page, 'assigned')
-    await expect(cellAt(row(page, 'Crb'), 'Created')).toHaveText(DATE_TEXT('Mar', 10))
+    await expect(cellAt(row(page, 'Crb'), 'Created')).toHaveAttribute('title', DATE_TITLE('Mar', 10))
     await modeBtn(page, 'No group').click()
 
     // Act and assert: ascending, the row without a snapshot first
@@ -3185,7 +3213,7 @@ test.describe('the snapshot of the shown rows', () => {
     expect(await titles(page)).toEqual(['Crb', 'Cra', 'Crslow'])
 
     // Act and assert: when its snapshot arrives the newest created time sorts first in the descending order
-    await expect(cellAt(row(page, 'Crslow'), 'Created')).toHaveText(DATE_TEXT('Apr', 1), { timeout: 2 * SHORT })
+    await expect(cellAt(row(page, 'Crslow'), 'Created')).toHaveAttribute('title', DATE_TITLE('Apr', 1), { timeout: 2 * SHORT })
     expect(await titles(page)).toEqual(['Crslow', 'Crb', 'Cra'])
   })
 

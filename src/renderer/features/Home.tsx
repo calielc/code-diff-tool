@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { fullDateTime, relativeTime } from '@shared/relative-time'
 import { reviewLabel, reviewLabelTip, reviewWithId, type ReviewSummary } from '@shared/review'
 import type { LaunchRequest } from '@shared/launch'
 import { parseChoice, parseSort, parseText } from '@shared/view-prefs'
@@ -18,7 +19,7 @@ const TABS: Tab[] = ['reviews', 'assigned', 'reviewer']
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }) // LX-2 before LX-10
 
-const when = (iso: string): string => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const when = fullDateTime
 
 /** The status of a review: undefined while it is read, null when nothing could be read. */
 type StatusMap = Record<string, ReviewStatus | null | undefined>
@@ -289,8 +290,8 @@ export function Home(props: {
                         {r.unreadable ? 'Unreadable review.json' : reviewLabel(r.id, r.title)}
                       </td>
                       <td className="num">{r.issueCount ?? '–'}</td>
-                      <td title={r.openedAt ?? `Last changed ${when(r.modifiedAt)}`}>
-                        {r.openedAt ? when(r.openedAt) : <span className="muted">Never opened here</span>}
+                      <td title={r.openedAt ? when(r.openedAt) : `Last changed ${when(r.modifiedAt)}`}>
+                        {r.openedAt ? relativeTime(r.openedAt) : <span className="muted">Never opened here</span>}
                       </td>
                       <StatusCells status={r.unreadable ? null : statuses[r.slug]} />
                       <td className="rowactions">

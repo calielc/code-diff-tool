@@ -229,6 +229,7 @@ const COLUMN_DEFS: ColumnDef[] = [
                     aria-label={st.ariaLabel}
                     title={st.tooltip}
                     disabled={!st.url}
+                    data-link={st.url || undefined}
                     onClick={() => void api.system.openExternal(st.url!)}
                   >
                     {STAGE_GLYPH[st.status] ?? '•'}

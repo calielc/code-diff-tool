@@ -220,14 +220,15 @@ test('the table has the columns, summary, stack pills, your review cells and the
   await expect((await cell(page, 27, 'Stack')).locator('[title]')).toHaveAttribute('title', 'The base of the stack. !28 stacks on it')
   await expect(await cell(page, 21, 'Stack')).toHaveText('–')
 
-  // Title with the branch line, repo without a group, dates in 24-hour time with the year.
+  // Title with the branch line, repo without a group, dates as people say them, with the full date and time in the tooltip.
   await expect(await cell(page, 21, 'Title')).toContainText('feat-a → main')
   await expect(await cell(page, 21, 'Repository')).toHaveText('backend/x')
   await expect(await cell(page, 21, 'Reviewers')).toHaveText('–')
-  await expect(await cell(page, 21, 'Created')).toHaveText('Jan 6, 2025, 12:00')
-  await expect(await cell(page, 21, 'Updated')).toHaveText('Feb 1, 2025, 09:05')
+  await expect(await cell(page, 21, 'Created')).toHaveAttribute('title', /2025/)
+  await expect(await cell(page, 21, 'Updated')).toHaveAttribute('title', /2025/)
+  await expect(await cell(page, 21, 'Created')).toHaveText(/ago$/)
   await expect(await cell(page, 21, 'Merged')).toHaveText('–')
-  await expect(await cell(page, 23, 'Merged')).toHaveText('Jan 9, 2025, 08:00')
+  await expect(await cell(page, 23, 'Merged')).toHaveAttribute('title', /2025/)
 
   // Pipeline: the status pill and one circle per stage. No pipeline gives a dash.
   const pipe = await cell(page, 21, 'Pipeline')

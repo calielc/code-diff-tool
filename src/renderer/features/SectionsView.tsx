@@ -586,7 +586,7 @@ export function SectionsView(props: { doc: SectionsDocument; level: LevelName; i
   const r = useReview()
   const facts = useMemo(() => sectionFactsOf(r.data.mrs), [r.data])
   const rest = useMemo(() => restOf(props.doc, facts), [props.doc, facts])
-  const doc = useMemo(() => withRest(props.doc, rest), [props.doc, rest])
+  const doc = useMemo(() => withRest(props.doc, rest, facts), [props.doc, rest, facts])
   const excerpts = useMemo(
     () =>
       pageExcerpts(doc.sections, (mr, path) => {

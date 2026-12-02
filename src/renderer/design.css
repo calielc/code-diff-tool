@@ -2200,3 +2200,10 @@ td.commentscell .muted {
   font-size: 9px;
   color: var(--muted);
 }
+/* a group row (a change request or a stacked part) has a long name, so its file count has no icon and little padding */
+.filetree .trow.group .count {
+  padding: 0 4px;
+}
+.filetree .trow.group .count svg {
+  display: none;
+}

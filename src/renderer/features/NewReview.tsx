@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { itemsOf, localLines, type LocalGroup } from '@shared/local'
 import {
+  ID_MAX,
   MAX_ISSUES,
   MAX_URLS,
   parseIssueBox,
   parseUrlBox,
-  nameTakenMessage,
-  reviewWithName,
+  idTakenMessage,
+  reviewWithId,
   slugFromName,
   suggestReviewName,
+  TITLE_MAX,
   type BuildResult,
   type CheckResult
 } from '@shared/review'
@@ -42,22 +44,22 @@ export function NewReview(props: {
       : (props.initial?.issues.join('\n') ?? '')
   )
   // Spec files picked in the dialog: a token for the main process, and the names to show.
-  const [specs, setSpecs] = useState<{ pick: string; names: string[] } | null>(null)
+  const [specs, setSpecs] = useState<{ pick: string; names: string[] } | null>(() => (edit ? null : (props.initial?.specs ?? null)))
   const [fileProblems, setFileProblems] = useState<{ slug: string; list: string[] } | null>(null)
-  const [name, setName] = useState(() => {
-    if (edit) return edit.result.title
+  const [id, setId] = useState(() => {
+    if (edit) return edit.result.id
     const initial = props.initial
     if (!initial) {
       return ''
     }
     return (
-      initial.title ||
-      initial.review ||
-      suggestReviewName({ issueKeys: parseIssueBox(initial.issues.join('\n')).keys, refs: parseUrlBox(initial.mrs.join('\n')).refs })
-    )
+      initial.id || suggestReviewName({ issueKeys: parseIssueBox(initial.issues.join('\n')).keys, refs: parseUrlBox(initial.mrs.join('\n')).refs })
+    ).slice(0, ID_MAX)
   })
+  // The title is optional. A request from outside may bring one.
+  const [title, setTitle] = useState(() => (edit ? (edit.result.title ?? '') : (props.initial?.title ?? '').slice(0, TITLE_MAX)))
   const [existing, setExisting] = useState<string[]>([])
-  const [others, setOthers] = useState<{ slug: string; title: string | null }[]>([])
+  const [others, setOthers] = useState<{ slug: string; id: string }[]>([])
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -76,14 +78,14 @@ export function NewReview(props: {
   const issueMessages: string[] = [...parsedIssues.errors]
   if (parsedIssues.keys.length > MAX_ISSUES) issueMessages.push(`Send 1 to ${MAX_ISSUES} issue keys or URLs.`)
   const suggested = suggestReviewName({ issueKeys: parsedIssues.keys, refs: parsedUrls.refs })
-  const effectiveName = name.trim() || suggested
-  const slug = edit ? edit.slug : slugFromName(effectiveName, existing)
-  // Two reviews never share a name. A review that is edited may keep its own.
-  const nameClash = reviewWithName(effectiveName, others, edit?.slug) !== null
-  const hasFieldError = urlMessages.length > 0 || issueMessages.length > 0 || effectiveName === '' || allUrls.trim() === '' || nameClash
+  const effectiveId = (id.trim() || suggested).slice(0, ID_MAX)
+  const slug = edit ? edit.slug : slugFromName(effectiveId, existing)
+  // Two reviews never share an ID. A review that is edited may keep its own.
+  const idClash = reviewWithId(effectiveId, others, edit?.slug) !== null
+  const hasFieldError = urlMessages.length > 0 || issueMessages.length > 0 || effectiveId === '' || allUrls.trim() === '' || idClash
 
-  const state = JSON.stringify([allUrls, issues, name, dropFiles])
-  const dirty = edit ? baseline !== null && baseline !== state : allUrls.trim() !== '' || issues.trim() !== '' || name.trim() !== ''
+  const state = JSON.stringify([allUrls, issues, id, title, dropFiles])
+  const dirty = edit ? baseline !== null && baseline !== state : allUrls.trim() !== '' || issues.trim() !== '' || id.trim() !== '' || title.trim() !== ''
   const close = (): void => (dirty && !checked ? setConfirmDiscard(true) : props.onClose())
 
   const check = async (taken: string[] = existing): Promise<void> => {
@@ -91,7 +93,7 @@ export function NewReview(props: {
     setError(null)
     if (hasFieldError) return
     setBusy(true)
-    const r = await api.reviews.check({ urls: allUrls, issues, slug: edit ? edit.slug : slugFromName(effectiveName, taken), edit: edit !== undefined })
+    const r = await api.reviews.check({ urls: allUrls, issues, slug: edit ? edit.slug : slugFromName(effectiveId, taken), edit: edit !== undefined })
     setBusy(false)
     if (r.ok) setChecked(r.value)
     else setError(r.error)
@@ -122,7 +124,7 @@ export function NewReview(props: {
       if (!live) return
       const list = [...groups.values()]
       setLocals(list)
-      setBaseline(JSON.stringify([[urls, ...localLines(list)].filter((l) => l.trim() !== '').join('\n'), issues, name, []]))
+      setBaseline(JSON.stringify([[urls, ...localLines(list)].filter((l) => l.trim() !== '').join('\n'), issues, id, title, []]))
     })()
     return () => {
       live = false
@@ -132,7 +134,7 @@ export function NewReview(props: {
 
   useEffect(() => {
     void api.reviews.list().then((list) => {
-      setOthers(list.map((r) => ({ slug: r.slug, title: r.title })))
+      setOthers(list.map((r) => ({ slug: r.slug, id: r.id })))
       if (edit) return
       const taken = list.map((r) => r.slug)
       setExisting(taken)
@@ -148,7 +150,8 @@ export function NewReview(props: {
       urls: allUrls,
       issues,
       slug,
-      title: effectiveName,
+      id: effectiveId,
+      title: title.trim(),
       overwrite: edit !== undefined,
       pick: specs?.pick,
       edit: edit !== undefined,
@@ -202,24 +205,36 @@ export function NewReview(props: {
         {!checked ? (
           <div className="body">
             <label className="field">
-              <strong>Name</strong>
+              <strong>ID</strong>
               <input
                 autoFocus
-                data-testid="name"
-                value={name}
-                placeholder={suggested ? `Defaults to ${suggested}` : 'Name of the review'}
-                onChange={(e) => setName(e.target.value)}
+                data-testid="id"
+                maxLength={ID_MAX}
+                value={id}
+                placeholder={suggested ? `Defaults to ${suggested}` : 'ID of the review'}
+                onChange={(e) => setId(e.target.value)}
               />
-              {nameClash && (
-                <span className="bad-text" data-testid="name-taken">
-                  {nameTakenMessage(effectiveName)}
+              {idClash && (
+                <span className="bad-text" data-testid="id-taken">
+                  {idTakenMessage(effectiveId)}
                 </span>
               )}
-              {submitted && effectiveName === '' && (
-                <span className="bad-text" data-testid="name-error">
-                  Enter a name, or add an issue or a change.
+              {submitted && effectiveId === '' && (
+                <span className="bad-text" data-testid="id-error">
+                  Enter an ID, or add an issue or a change.
                 </span>
               )}
+            </label>
+
+            <label className="field">
+              <strong>Title (optional)</strong>
+              <input
+                data-testid="title"
+                maxLength={TITLE_MAX}
+                value={title}
+                placeholder="A few words about the review"
+                onChange={(e) => setTitle(e.target.value)}
+              />
             </label>
 
             <label className="field">

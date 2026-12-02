@@ -125,12 +125,13 @@ describe('check and create', () => {
   })
   it('writes review.json on one line, asks before replacing, and keeps the old files', async () => {
     setFixture({ ...mrFixture('team/backend/x', 12, 'opened', shas.a, shas.b), ...mrFixture('team/other', 7, 'opened', shas.a, shas.b) })
-    const input = { urls: `${URL_X}\n${URL_OTHER}`, issues: 'lx2813', slug: 'LX-1', title: '  ', overwrite: false }
+    const input = { urls: `${URL_X}\n${URL_OTHER}`, issues: 'lx2813', slug: 'LX-1', id: '  ', overwrite: false }
     expect(await createReview(root, input)).toEqual({ ok: true, value: { slug: 'LX-1' } })
     const text = readFileSync(join(reviewDir(root, 'LX-1'), 'review.json'), 'utf8')
     expect(text.includes('\n')).toBe(false)
     const file = JSON.parse(text)
-    expect(file.title).toBe('LX-1') // an empty title means the slug
+    expect(file.id).toBe('LX-1') // an empty ID means the slug
+    expect(file.title).toBeUndefined()
     expect(file.mrs).toEqual([{ provider: 'gitlab', host: 'gitlab.com', projectPath: 'team/backend/x', iid: 12 }])
     expect(file.skipped[0]).toMatchObject({ key: 'team/other!7', reason: 'no local clone in the workspace' })
     expect(file.issues).toEqual(['LX-2813'])
@@ -152,7 +153,7 @@ describe('list and delete checks', () => {
     const list = await listReviews(root, [{ slug: 'good', openedAt: '2026-11-19T09:41:00.000Z' }])
     const by = Object.fromEntries(list.map((r) => [r.slug, r]))
     expect(Object.keys(by).sort()).toEqual(['bad', 'good'])
-    expect(by.good).toMatchObject({ title: 'Good', mrCount: 1, issueCount: 1, openedAt: '2026-11-19T09:41:00.000Z', unreadable: false })
+    expect(by.good).toMatchObject({ id: 'Good', title: null, mrCount: 1, issueCount: 1, openedAt: '2026-11-19T09:41:00.000Z', unreadable: false })
     expect(by.bad).toMatchObject({ unreadable: true, mrCount: null })
   })
   it('refuses a link, a bad slug and a building review', async () => {

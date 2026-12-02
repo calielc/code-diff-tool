@@ -21,7 +21,7 @@ This file describes how the app is built. The product features are in `docs/FEAT
 - **Main** (`src/main`) owns everything that touches the outside: the file system, `git`, the REST calls, the AI processes, the credentials and the menu. It keeps one session for each open review in memory.
 - **Preload** (`src/preload/index.ts`) exposes a typed object, `window.codeDiff`, with one method for each IPC channel. It is the only bridge.
 - **Renderer** (`src/renderer`) draws the screens. It has no access to Node, to files or to tokens.
-- The app allows one instance. A second start hands its arguments to the first one (`src/main/ipc/launch.ts`).
+- The app allows one instance. A second start hands its arguments to the first one (`src/main/ipc/launch.ts`). The request (`src/shared/launch.ts`) holds an ID, a title, change URLs, local change lines, issue keys and spec file paths. The main process keeps only the absolute spec paths that exist and have a spec extension, and registers them as a one-time pick token (`registerPick` in `src/main/ipc/issues.ts`), so the page never holds a path. The window merges a request into the review with the same ID (`addToReview` takes an optional title), and otherwise fills in the New review form.
 
 ## 3. Files
 
@@ -46,7 +46,7 @@ The app keeps its files in two places.
 
 **The workspace** has a folder `.code-diff` with:
 
-- `reviews/<name>/review.json`: the title, the list of changes (provider, host, project, number), the skipped changes with the reason, and the issue keys. It is written as one line.
+- `reviews/<name>/review.json`: the ID (unique, and the name a review had before it got a title), the optional title, the list of changes (provider, host, project, number), the skipped changes with the reason, and the issue keys. It is written as one line. A file from before the ID existed has no `id`, and its `title` was the name. `readReviewFile` reads that title as the ID and gives the review no title, and the first write (a rename, an edit or an add) saves the new keys. The ID is unique, compared without capitals and extra spaces, and `createReview` and `renameReview` enforce it in the main process. The folder name does not change when the ID does.
 - `reviews/<name>/comments.json`: your draft comments, by id.
 - `reviews/<name>/specs/`: the copies of spec files.
 - `reviews/<name>/issue-briefs.json`: the AI summaries of the issues, keyed by the Jira `updated` time.

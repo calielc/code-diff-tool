@@ -29,7 +29,7 @@ const api: CodeDiffApi = {
     },
     deleteInfo: (slug) => ipcRenderer.invoke(CH.reviewsDeleteInfo, slug),
     delete: (slug) => ipcRenderer.invoke(CH.reviewsDelete, slug),
-    rename: (slug, title) => ipcRenderer.invoke(CH.reviewsRename, { slug, title })
+    rename: (slug, id) => ipcRenderer.invoke(CH.reviewsRename, { slug, id })
   },
   comments: {
     list: (slug) => ipcRenderer.invoke(CH.commentsList, slug),

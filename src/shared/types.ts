@@ -86,7 +86,7 @@ export interface CodeDiffApi {
   }
   reviews: {
     /** Adds changes and issues to an existing review. */
-    addTo(input: { slug: string; urls: string; issues: string }): Promise<Result<{ slug: string; addedChanges: number; addedIssues: number }>>
+    addTo(input: { slug: string; urls: string; issues: string; title?: string }): Promise<Result<{ slug: string; addedChanges: number; addedIssues: number }>>
     list(): Promise<ReviewSummary[]>
     /** The status of one review summed over its changes, read from the forges. Null when nothing could be read. A read that is not forced may use a read of the last 30 seconds. */
     status(slug: string, force?: boolean): Promise<ReviewStatus | null>
@@ -95,7 +95,8 @@ export interface CodeDiffApi {
       urls: string
       issues: string
       slug: string
-      title: string
+      id: string
+      title?: string
       overwrite: boolean
       pick?: string
       edit?: boolean
@@ -108,7 +109,7 @@ export interface CodeDiffApi {
     onBuildProgress(cb: (p: BuildProgress) => void): () => void
     deleteInfo(slug: string): Promise<Result<{ path: string; pending: number }>>
     delete(slug: string): Promise<Result<true>>
-    rename(slug: string, title: string): Promise<Result<{ title: string }>>
+    rename(slug: string, id: string): Promise<Result<{ id: string }>>
   }
   comments: {
     list(slug: string): Promise<Record<string, PendingComment>>

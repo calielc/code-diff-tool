@@ -2,7 +2,7 @@ import type { ChangeRef } from '@shared/provider'
 import {
   STAGE_LABELS,
   changeRefOf,
-  reviewTitle,
+  reviewId,
   type BuildProgress,
   type BuildResult,
   type BuildStage,
@@ -282,7 +282,8 @@ async function runBuild(job: Job): Promise<Result<BuildResult>> {
     stage('preparing', 'done')
     const built: BuildResult = {
       generatedAt: new Date().toISOString(),
-      title: reviewTitle(slug, review.value),
+      id: reviewId(slug, review.value),
+      title: review.value.title ?? null,
       viewer: [...viewers][0] ?? '',
       mrs,
       combined,

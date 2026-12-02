@@ -82,17 +82,18 @@ async function openHome(s: Setup, extra: Record<string, string> = {}): Promise<{
   return { app, page, env }
 }
 
-test('a second start with --mr and --issue hands over to the open app, which fills in the New review form (acceptance check 1)', async () => {
+test('a second start with --remote-change and --issue hands over to the open app, which fills in the New review form (acceptance check 1)', async () => {
   const s = setup()
   const { app, page, env } = await openHome(s)
-  startSecond([`--mr=${MR_URL}`, '--issue=LX-7', '--title=From outside'], env)
+  startSecond([`--remote-change=${MR_URL}`, '--issue=LX-7', '--title=From outside'], env)
   // the check ran by itself, and Create is left to the reviewer
   await expect(page.getByTestId('check-list')).toContainText('backend/x!12', { timeout: 30_000 })
   await expect(page.getByRole('button', { name: 'Create and open' })).toBeVisible()
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.getByTestId('urls')).toHaveValue(MR_URL)
   await expect(page.getByTestId('issues')).toHaveValue('LX-7')
-  await expect(page.getByTestId('name')).toHaveValue('From outside')
+  await expect(page.getByTestId('id')).toHaveValue('LX-7')
+  await expect(page.getByTestId('title')).toHaveValue('From outside')
   // nothing was created
   await expect(page.getByText('No reviews yet.')).toBeVisible()
   await app.close()
@@ -121,17 +122,26 @@ test('a request that names an existing review adds the new change and issue to i
   const app = await electron.launch({ args: [main], env })
   const page = await app.firstWindow()
   await expect(page.getByTestId('review-R-1')).toBeVisible()
-  startSecond(['--review=R-1', `--mr=${MR13_URL}`, '--mr=' + MR_URL, '--issue=LX-5'], env)
+  const spec = join(s.root, 'spec-note.md')
+  writeFileSync(spec, 'Spec for LX-6\n\nDo the thing.')
+  // the ID matches the review, so the request merges into it: the title is replaced, and the lists are added
+  startSecond(
+    ['--id=Old review', '--title=Merged title', `--remote-change=${MR13_URL}`, '--remote-change=' + MR_URL, '--issue=LX-5', '--issue=LX-1', `--spec=${spec}`],
+    env
+  )
   await expect(page.getByRole('dialog', { name: 'Add to review' })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('add-changes')).toContainText('merge_requests/13')
   await expect(page.getByTestId('add-issues')).toContainText('LX-5')
+  await expect(page.getByTestId('add-title')).toHaveText('Merged title')
+  await expect(page.getByTestId('add-specs')).toContainText('spec-note.md')
   expect(JSON.parse(readFileSync(file, 'utf8')).mrs).toHaveLength(1) // nothing changes until the reviewer agrees
   await page.getByTestId('add-confirm').click()
   await expect(page.getByTestId('mrs-tab')).toBeVisible({ timeout: 30_000 })
   const saved = JSON.parse(readFileSync(file, 'utf8'))
-  expect(saved.title).toBe('Old review')
+  expect(saved.id).toBe('Old review') // the ID stays
+  expect(saved.title).toBe('Merged title') // the last title wins
   expect(saved.mrs.map((m: { iid: number }) => m.iid)).toEqual([12, 13]) // 12 was there already: not added twice
-  expect(saved.issues).toEqual(['LX-1', 'LX-5'])
+  expect(saved.issues).toEqual(['LX-1', 'LX-5', 'spec-note.md']) // LX-1 was there already: not added twice
   await app.close()
 })
 

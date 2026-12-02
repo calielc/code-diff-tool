@@ -11,15 +11,18 @@ import {
   SLUG_RE,
   parseIssueBox,
   parseUrlBox,
-  reviewTitle,
   slugProblem,
   type CheckResult,
   type CheckedMr,
   type ReviewFile,
   type ReviewSummary,
-  nameTakenMessage,
+  ID_MAX,
+  idTakenMessage,
+  idTooLongMessage,
+  TITLE_MAX,
+  titleTooLongMessage,
   reviewMrKey,
-  reviewWithName,
+  reviewWithId,
   reviewMrOf,
   parseIssueKey
 } from '@shared/review'
@@ -42,6 +45,7 @@ export async function atomicWrite(path: string, text: string): Promise<void> {
 }
 
 const reviewSchema = z.object({
+  id: z.string().optional(),
   title: z.string().optional(),
   mrs: z.array(
     z.object({
@@ -62,7 +66,12 @@ export async function readReviewFile(root: string, slug: string): Promise<Result
   if (!SLUG_RE.test(slug)) return { ok: false, error: `'${slug}' is not a slug.` }
   try {
     const raw = await readFile(join(reviewDir(root, slug), 'review.json'), 'utf8')
-    return { ok: true, value: reviewSchema.parse(JSON.parse(raw)) as ReviewFile }
+    const file = reviewSchema.parse(JSON.parse(raw))
+    // A file from before the ID existed has no `id`, and its `title` was the name of the review. That name is the ID now, and there is no title.
+    const legacy = file.id === undefined
+    const id = ((legacy ? file.title : file.id) ?? '').trim() || slug
+    const title = legacy ? undefined : file.title?.trim() || undefined
+    return { ok: true, value: { ...file, id, title } as ReviewFile }
   } catch (e) {
     const missing = (e as NodeJS.ErrnoException).code === 'ENOENT'
     return { ok: false, error: missing ? 'No such review.' : 'review.json cannot be read' }
@@ -96,12 +105,13 @@ export async function listReviews(root: string, recent: { slug: string; openedAt
     const openedAt = recent.find((r) => r.slug === e.name)?.openedAt ?? null
     const parsed = await readReviewFile(root, e.name)
     if (!parsed.ok) {
-      out.push({ slug: e.name, title: null, mrCount: null, mrKeys: [], issueCount: null, modifiedAt, openedAt, unreadable: true })
+      out.push({ slug: e.name, id: e.name, title: null, mrCount: null, mrKeys: [], issueCount: null, modifiedAt, openedAt, unreadable: true })
       continue
     }
     out.push({
       slug: e.name,
-      title: parsed.value.title?.trim() || null,
+      id: parsed.value.id,
+      title: parsed.value.title ?? null,
       mrCount: parsed.value.mrs.length, // a skipped MR does not count
       mrKeys: parsed.value.mrs.map((m) => reviewMrKey({ host: m.host, project: m.projectPath, iid: m.iid })),
       issueCount: parsed.value.issues.length,
@@ -184,7 +194,10 @@ const urlOf = (r: ChangeRef): string =>
   r.provider === 'local' ? localChangeLine(r) : `https://${r.host}/${r.project}${r.provider === 'gitlab' ? '/-/merge_requests/' : '/pull/'}${r.iid}`
 
 export interface CreateInput extends CheckInput {
-  title: string
+  /** The ID of the review. It is unique, and an empty one means the slug. */
+  id: string
+  /** The optional title. */
+  title?: string
   overwrite: boolean
   /** Editing: the spec files that leave the review. */
   dropFiles?: string[]
@@ -192,20 +205,24 @@ export interface CreateInput extends CheckInput {
 
 /** Step 2: write review.json and nothing else (file 00 section 3.3.6). Comments, sections and Claude results of an old review stay. */
 export async function createReview(root: string, input: CreateInput): Promise<Result<{ slug: string }>> {
-  // Two reviews never share a name. A review that is replaced or edited may keep its own, and a slug that is taken has its own error below.
-  const name = input.title.trim() || input.slug
-  if (reviewWithName(name, await listReviews(root, []), input.slug) !== null) return { ok: false, error: nameTakenMessage(name) }
+  // Two reviews never share an ID. A review that is replaced or edited may keep its own, and a slug that is taken has its own error below.
+  const id = input.id.trim() || input.slug
+  // The ID is short and the title is not long. A review from before the limits may keep an ID that is longer, as long as it does not change.
+  const held = input.edit ? await readReviewFile(root, input.slug) : null
+  if (id.length > ID_MAX && !(held?.ok && held.value.id === id)) return { ok: false, error: idTooLongMessage }
+  if ((input.title?.trim() ?? '').length > TITLE_MAX) return { ok: false, error: titleTooLongMessage }
+  if (reviewWithId(id, await listReviews(root, []), input.slug) !== null) return { ok: false, error: idTakenMessage(id) }
   const checked = await checkReview(root, input)
   if (!checked.ok) return checked
   if (checked.value.slugExists && !input.overwrite) return { ok: false, error: `A review named "${input.slug}" exists.` }
-  const held = input.edit ? await readReviewFile(root, input.slug) : null
   // A spec file is an issue that is not a Jira key. The box does not show it, so an edit keeps it.
   const issues = [
     ...parseIssueBox(input.issues).keys,
     ...(held?.ok ? held.value.issues.filter((k) => parseIssueKey(k) === null && !(input.dropFiles ?? []).includes(k)) : [])
   ]
   const file: ReviewFile = {
-    title: input.title.trim() || input.slug,
+    id,
+    ...(input.title?.trim() ? { title: input.title.trim() } : {}),
     mrs: checked.value.mrs.filter((m) => !m.skipped).map((m) => reviewMrOf(m.ref)),
     skipped: checked.value.mrs.filter((m) => m.skipped).map((m) => ({ key: m.key, url: m.url, title: m.title, reason: m.skipped as string })),
     issues
@@ -218,6 +235,8 @@ export interface AddToInput {
   slug: string
   urls: string
   issues: string
+  /** The new title. A title that is not empty replaces the old one. */
+  title?: string
 }
 
 /** Add changes and issues to an existing review. What the review holds already is kept, and nothing is added twice. */
@@ -229,7 +248,9 @@ export async function addToReview(root: string, input: AddToInput): Promise<Resu
   const issues = parseIssueBox(input.issues)
   if (urls.errors.length > 0) return { ok: false, error: urls.errors[0].message }
   if (issues.errors.length > 0) return { ok: false, error: issues.errors[0] }
-  if (urls.refs.length === 0 && issues.keys.length === 0)
+  const title = (input.title ?? '').trim()
+  if (title.length > TITLE_MAX) return { ok: false, error: titleTooLongMessage }
+  if (urls.refs.length === 0 && issues.keys.length === 0 && title === '')
     return { ok: false, error: 'Nothing to add: give a change request URL, a folder path or an issue key.' }
   const file: ReviewFile = { ...existing.value, mrs: [...existing.value.mrs], skipped: [...existing.value.skipped], issues: [...existing.value.issues] }
   const same = (a: ReviewFile['mrs'][number], b: ChangeRef): boolean =>
@@ -251,7 +272,10 @@ export async function addToReview(root: string, input: AddToInput): Promise<Resu
   }
   const newIssues = issues.keys.filter((k) => !file.issues.includes(k))
   file.issues.push(...newIssues)
-  if (addedChanges === 0 && newIssues.length === 0 && fresh.length === 0) return { ok: false, error: 'Everything you gave is in the review already.' }
+  const titleChanged = title !== '' && title !== (file.title ?? '')
+  if (titleChanged) file.title = title
+  if (addedChanges === 0 && newIssues.length === 0 && fresh.length === 0 && !titleChanged)
+    return { ok: false, error: 'Everything you gave is in the review already.' }
   await atomicWrite(join(reviewDir(root, input.slug), 'review.json'), JSON.stringify(file))
   return { ok: true, value: { slug: input.slug, addedChanges, addedIssues: newIssues.length } }
 }
@@ -288,12 +312,13 @@ export async function checkDeletable(root: string, slug: string, isBuilding: (sl
   return { ok: true, value: dir }
 }
 
-/** Set the title of a review. Nothing else in review.json changes, and the slug stays. */
-export async function renameReview(root: string, slug: string, title: string): Promise<Result<{ title: string }>> {
-  const clean = title.trim().slice(0, 200).trim()
-  if (!clean) return { ok: false, error: 'Enter a name.' }
+/** Set the ID of a review. Nothing else in review.json changes, and the slug stays. A file from before the ID existed held the name in `title`, and that title goes, because the name is the ID now. */
+export async function renameReview(root: string, slug: string, id: string): Promise<Result<{ id: string }>> {
+  const clean = id.trim()
+  if (!clean) return { ok: false, error: 'Enter an ID.' }
+  if (clean.length > ID_MAX) return { ok: false, error: idTooLongMessage }
   if (!SLUG_RE.test(slug)) return { ok: false, error: `'${slug}' is not a slug.` }
-  if (reviewWithName(clean, await listReviews(root, []), slug) !== null) return { ok: false, error: nameTakenMessage(clean) }
+  if (reviewWithId(clean, await listReviews(root, []), slug) !== null) return { ok: false, error: idTakenMessage(clean) }
   const file = join(reviewDir(root, slug), 'review.json')
   return withLock(async () => {
     let content: Record<string, unknown>
@@ -302,9 +327,11 @@ export async function renameReview(root: string, slug: string, title: string): P
     } catch (e) {
       return { ok: false, error: (e as NodeJS.ErrnoException).code === 'ENOENT' ? 'No such review.' : 'review.json cannot be read' }
     }
-    await atomicWrite(file, JSON.stringify({ ...content, title: clean }))
-    return { ok: true, value: { title: clean } }
+    const next: Record<string, unknown> = { ...content, id: clean }
+    if (content['id'] === undefined) delete next['title']
+    await atomicWrite(file, JSON.stringify(next))
+    return { ok: true, value: { id: clean } }
   })
 }
 
-export { reviewTitle, changeKey, rm }
+export { changeKey, rm }

@@ -7,7 +7,8 @@ import { renameReview, reviewDir } from '../src/main/services/reviews'
 let root: string
 
 const FULL = {
-  title: 'Old name',
+  id: 'Old name',
+  title: 'A title',
   mrs: [{ provider: 'github', host: 'github.com', projectPath: 'acme/widgets', iid: 9 }],
   skipped: [{ key: 'team/other!7', url: 'https://gitlab.com/team/other/-/merge_requests/7', title: 'T7', reason: 'no local clone in the workspace' }],
   issues: ['LX-2813', 'LX-9'],
@@ -31,7 +32,7 @@ afterEach(() => {
 })
 
 describe('renameReview', () => {
-  it('sets the title and keeps every other field, also the ones this version does not know', async () => {
+  it('sets the ID and keeps every other field, also the ones this version does not know', async () => {
     // Arrange
     const file = seed('R-1', FULL)
 
@@ -39,39 +40,41 @@ describe('renameReview', () => {
     const result = await renameReview(root, 'R-1', 'Login fix')
 
     // Assert
-    expect(result).toEqual({ ok: true, value: { title: 'Login fix' } })
-    expect(read(file)).toEqual({ ...FULL, title: 'Login fix' })
+    expect(result).toEqual({ ok: true, value: { id: 'Login fix' } })
+    expect(read(file)).toEqual({ ...FULL, id: 'Login fix' })
   })
 
-  it('sets a title on a review that had none', async () => {
+  it('sets an ID on a review that had none', async () => {
     const file = seed('R-2', { mrs: [], skipped: [], issues: ['LX-1'] })
-    expect(await renameReview(root, 'R-2', 'Named')).toEqual({ ok: true, value: { title: 'Named' } })
-    expect(read(file)).toEqual({ title: 'Named', mrs: [], skipped: [], issues: ['LX-1'] })
+    expect(await renameReview(root, 'R-2', 'Named')).toEqual({ ok: true, value: { id: 'Named' } })
+    expect(read(file)).toEqual({ id: 'Named', mrs: [], skipped: [], issues: ['LX-1'] })
   })
 
-  it('trims the title and returns the trimmed text', async () => {
+  it('trims the ID and returns the trimmed text', async () => {
     const file = seed('R-3', FULL)
-    expect(await renameReview(root, 'R-3', '  \t Spaced out \n ')).toEqual({ ok: true, value: { title: 'Spaced out' } })
-    expect(read(file).title).toBe('Spaced out')
+    expect(await renameReview(root, 'R-3', '  \t Spaced out \n ')).toEqual({ ok: true, value: { id: 'Spaced out' } })
+    expect(read(file).id).toBe('Spaced out')
   })
 
-  it.each(['', '   ', '\n\t '])('refuses the empty title %j and keeps the old one', async (title) => {
+  it.each(['', '   ', '\n\t '])('refuses the empty ID %j and keeps the old one', async (id) => {
     const file = seed('R-4', FULL)
-    const result = await renameReview(root, 'R-4', title)
+    const result = await renameReview(root, 'R-4', id)
     expect(result.ok).toBe(false)
     expect(read(file)).toEqual(FULL)
   })
 
-  it.each([
-    [199, 199],
-    [200, 200],
-    [201, 200],
-    [500, 200]
-  ])('a title of %i characters is saved with %i', async (length, saved) => {
+  it.each([49, 50])('an ID of %i characters is saved whole', async (length) => {
     const file = seed('R-5', FULL)
     const result = await renameReview(root, 'R-5', 'n'.repeat(length))
-    expect(result).toEqual({ ok: true, value: { title: 'n'.repeat(saved) } })
-    expect(read(file).title).toBe('n'.repeat(saved))
+    expect(result).toEqual({ ok: true, value: { id: 'n'.repeat(length) } })
+    expect(read(file).id).toBe('n'.repeat(length))
+  })
+
+  it.each([51, 200])('an ID of %i characters is refused and the old one stays', async (length) => {
+    const file = seed('R-5', FULL)
+    const result = await renameReview(root, 'R-5', 'n'.repeat(length))
+    expect(result).toEqual({ ok: false, error: 'The ID can have at most 50 characters.' })
+    expect(read(file)).toEqual(FULL)
   })
 
   it('returns an error for a review that does not exist and creates nothing', async () => {
@@ -97,11 +100,11 @@ describe('renameReview', () => {
     const file = seed('R-8', FULL)
     await renameReview(root, 'R-8', 'First')
     await renameReview(root, 'R-8', 'Second')
-    expect(read(file)).toEqual({ ...FULL, title: 'Second' })
+    expect(read(file)).toEqual({ ...FULL, id: 'Second' })
     await Promise.all([renameReview(root, 'R-8', 'Third'), renameReview(root, 'R-8', 'Fourth')])
     const after = read(file)
-    expect(['Third', 'Fourth']).toContain(after.title)
-    expect(after).toEqual({ ...FULL, title: after.title })
+    expect(['Third', 'Fourth']).toContain(after.id)
+    expect(after).toEqual({ ...FULL, id: after.id })
   })
 
   it('never changes the folder name or leaves a temporary file behind', async () => {

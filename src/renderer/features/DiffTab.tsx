@@ -1,3 +1,4 @@
+import { fullDateTime, relativeTime } from '@shared/relative-time'
 import {
   useCallback,
   useEffect,
@@ -1612,7 +1613,7 @@ function FileBody(props: {
                 <label
                   key={c.sha}
                   className={`commitchip mono ${commit === c.sha ? 'on' : ''}`}
-                  title={`${c.subject}\n${c.author}, ${new Date(c.date).toLocaleString()}`}
+                  title={`${c.subject}\n${c.author}, ${relativeTime(c.date)} (${fullDateTime(c.date)})`}
                   data-testid={`commit-${c.short}`}
                 >
                   <input

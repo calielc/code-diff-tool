@@ -503,69 +503,21 @@ describe('formatMrDate', () => {
     expect(formatMrDate('', now, 'UTC')).toEqual({ text: '–', title: '' })
   })
 
-  it('leaves the year out in the current year and pads the hour and minute', () => {
+  it('shows the time as people say it, and the full date and time in the tooltip', () => {
     // Act
     const d = formatMrDate('2026-11-19T09:41:00Z', now, 'UTC')
 
     // Assert
-    expect(d.text).toBe('Nov 19, 09:41')
+    expect(d.text).toBe('2 hours ago')
+    expect(d.title.replace(/\u202f/g, ' ')).toBe('Thursday, November 19, 2026 at 9:41 AM')
   })
 
-  it('does not pad the day', () => {
+  it('writes the tooltip in the given time zone', () => {
     // Act
-    const d = formatMrDate('2026-11-03T09:05:00Z', now, 'UTC')
+    const d = formatMrDate('2026-11-19T20:30:00Z', now, 'Asia/Tokyo')
 
     // Assert
-    expect(d.text).toBe('Nov 3, 09:05')
-  })
-
-  it('shows the year when it is not the current year', () => {
-    // Act
-    const d = formatMrDate('2025-12-03T14:05:00Z', now, 'UTC')
-
-    // Assert
-    expect(d.text).toBe('Dec 3, 2025, 14:05')
-  })
-
-  it('shows a future year too', () => {
-    // Act
-    const d = formatMrDate('2027-01-02T08:00:00Z', now, 'UTC')
-
-    // Assert
-    expect(d.text).toBe('Jan 2, 2027, 08:00')
-  })
-
-  it('uses 24-hour time at 23:59 and at midnight, never 24:00', () => {
-    // Act
-    const late = formatMrDate('2026-11-19T23:59:00Z', now, 'UTC')
-    const midnight = formatMrDate('2026-11-19T00:00:00Z', now, 'UTC')
-
-    // Assert
-    expect(late.text).toBe('Nov 19, 23:59')
-    expect(midnight.text).toBe('Nov 19, 00:00')
-  })
-
-  it('uses the given time zone for the clock, the day and the year', () => {
-    // Act
-    const tokyo = formatMrDate('2026-11-19T20:30:00Z', now, 'Asia/Tokyo')
-    const newYear = formatMrDate('2025-12-31T23:30:00Z', new Date('2026-06-01T00:00:00Z'), 'Pacific/Auckland')
-    const sameInstantUtc = formatMrDate('2025-12-31T23:30:00Z', new Date('2026-06-01T00:00:00Z'), 'UTC')
-
-    // Assert
-    expect(tokyo.text).toBe('Nov 20, 05:30')
-    expect(newYear.text).toBe('Jan 1, 12:30')
-    expect(sameInstantUtc.text).toBe('Dec 31, 2025, 23:30')
-  })
-
-  it('compares the year in the time zone of the date, not in UTC', () => {
-    // Arrange
-    const justAfterNewYearInTokyo = new Date('2026-12-31T16:00:00Z')
-
-    // Act
-    const d = formatMrDate('2026-12-31T10:00:00Z', justAfterNewYearInTokyo, 'Asia/Tokyo')
-
-    // Assert
-    expect(d.text).toBe('Dec 31, 2026, 19:00')
+    expect(d.title.replace(/\u202f/g, ' ')).toBe('Friday, November 20, 2026 at 5:30 AM')
   })
 
   it('gives the full date and time as the tooltip', () => {

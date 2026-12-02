@@ -1,3 +1,4 @@
+import { fullDateTime, relativeTime } from '@shared/relative-time'
 import { useEffect, useState } from 'react'
 import type { AiStateView, RunView } from '@shared/ai'
 import { api } from '../api'
@@ -19,7 +20,7 @@ export function useClock(since: string | null, live: boolean): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-const timeOf = (iso: string | null): string => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
+const ago = (iso: string | null): string => (iso ? relativeTime(iso) : '')
 
 export function pickedSkill(ai: AiStateView): AiStateView['skills'][number] | undefined {
   return ai.skills.find((s) => s.id === ai.picks.skill) ?? ai.skills.find((s) => s.default) ?? ai.skills[0]
@@ -90,7 +91,9 @@ export function AiPanel(): React.JSX.Element | null {
       {open && (
         <div className={`aibox ${run?.state ?? ''}`} data-testid="ai-box">
           <div className="aihead">
-            <strong data-testid="ai-title">{title(ai, run, gathering, clock)}</strong>
+            <strong data-testid="ai-title" title={run?.state === 'stopped' && run.endedAt ? fullDateTime(run.endedAt) : undefined}>
+              {title(ai, run, gathering, clock)}
+            </strong>
             {run?.state === 'running' && (
               <button data-testid="ai-stop" onClick={() => void api.ai.stop(r.slug, 'review')}>
                 Stop
@@ -183,7 +186,7 @@ function title(ai: AiStateView, run: RunView | null, gathering: boolean, clock: 
   if (run?.state === 'done') return 'AI review done'
   if (run?.state === 'failed') return 'The AI review failed'
   if (run?.state === 'stopped')
-    return run.stoppedByRestart ? `The AI review stopped with the app at ${timeOf(run.endedAt)}` : `You stopped the AI review at ${timeOf(run.endedAt)}`
+    return run.stoppedByRestart ? `The AI review stopped with the app ${ago(run.endedAt)}` : `You stopped the AI review ${ago(run.endedAt)}`
   if (ai.context === 'failed') return 'The review context failed'
   if (Object.keys(ai.unreadable).length > 0) return `Cannot read ${Object.keys(ai.unreadable).join(', ')}`
   return gathering ? 'Gathering context…' : 'AI review'

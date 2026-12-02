@@ -2,12 +2,16 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Block, Inline } from '@shared/comments'
 import { parseMarkdown } from '@shared/comments'
 import type { Person } from '@shared/provider'
+import { fullDateTime, relativeTime } from '@shared/relative-time'
 import { api } from '../api'
 
-/** The system locale, medium date and short time, for example `Nov 5, 2026, 12:16 PM` (file 02 section 8.2). */
-export const formatDate = (iso: string): string => {
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+/** A date and time as people say it, such as `5 minutes ago`. The full date and time shows when the pointer rests on it. */
+export function When(props: { iso: string; className?: string }): React.JSX.Element {
+  return (
+    <span className={props.className} title={fullDateTime(props.iso)}>
+      {relativeTime(props.iso)}
+    </span>
+  )
 }
 
 /** The first letters of the first two words of the name, upper case. */

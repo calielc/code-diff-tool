@@ -1426,3 +1426,27 @@ tr.minegroup button.link {
   cursor: help;
   flex: none;
 }
+
+/* The menu of a right click on a link. */
+.linkmenu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 180px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+}
+.linkmenu button {
+  width: 100%;
+  padding: 4px 8px;
+  text-align: left;
+  border: 0;
+  background: none;
+}
+.linkmenu button:hover {
+  background: var(--hover, color-mix(in srgb, var(--accent) 15%, transparent));
+}

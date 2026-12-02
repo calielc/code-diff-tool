@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BuildProgress, BuildResult, BuildStage } from '@shared/review'
+import { reviewLabel, type BuildProgress, type BuildResult, type BuildStage } from '@shared/review'
 import { api } from '../api'
 import { MrsScreen } from './MrsScreen'
 
@@ -22,7 +22,7 @@ export function ReviewView(props: { slug: string; onHome: () => void; onOpenPrer
     setError(null)
     setResult(null)
     setCanceling(false)
-    void api.reviews.list().then((list) => setSavedTitle(list.find((r) => r.slug === props.slug)?.title ?? null))
+    void api.reviews.list().then((list) => setSavedTitle(((r) => (r ? reviewLabel(r.id, r.title) : null))(list.find((x) => x.slug === props.slug))))
     const r = await api.reviews.build(props.slug)
     if (id !== run.current) return
     if (r.ok) setResult(r.value)
@@ -59,7 +59,7 @@ export function ReviewView(props: { slug: string; onHome: () => void; onOpenPrer
   }
 
   const failedStage = progress?.stages.find((s) => s.state === 'failed')
-  const title = result?.title ?? savedTitle ?? props.slug
+  const title = result ? reviewLabel(result.id, result.title) : (savedTitle ?? props.slug)
 
   if (result) return <MrsScreen result={result} slug={props.slug} onHome={props.onHome} onReload={() => void build()} />
 

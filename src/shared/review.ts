@@ -60,6 +60,9 @@ export interface SkippedMr {
 
 /** review.json (file 00 section 4.2). `provider` and `host` are new, and absent means GitLab at gitlab.com. */
 export interface ReviewFile {
+  /** The ID of the review. It is unique and required, and it is the name that a review had before it got a title. */
+  id: string
+  /** An optional title, after the ID. It does not need to be unique. */
   title?: string
   mrs: ReviewMr[]
   skipped: SkippedMr[]
@@ -180,6 +183,8 @@ export const reviewMrKey = (r: { host: string; project: string; iid: number }): 
 
 export interface ReviewSummary {
   slug: string
+  /** The ID of the review, or its folder name when review.json cannot be read. */
+  id: string
   title: string | null
   mrCount: number | null
   /** The `reviewMrKey` of each change of the review. Empty when review.json cannot be read. */
@@ -226,7 +231,8 @@ export interface BuiltMr {
 
 export interface BuildResult {
   generatedAt: string
-  title: string
+  id: string
+  title: string | null
   viewer: string
   mrs: BuiltMr[]
   /** The combined diff of repos with two or more live changes. */
@@ -246,8 +252,32 @@ export const STAGE_LABELS: Record<StageId, string> = {
   preparing: 'Preparing the review'
 }
 
-/** The title of a review: the saved title, or the slug. */
-export const reviewTitle = (slug: string, file: { title?: string } | null): string => file?.title?.trim() || slug
+/** The ID of a review: the saved ID, or the slug. */
+export const reviewId = (slug: string, file: { id?: string } | null): string => file?.id?.trim() || slug
+
+/** The longest ID a review can have. The ID is short. */
+export const ID_MAX = 50
+/** The longest title a review can have. */
+export const TITLE_MAX = 200
+/** How many characters of the title the lists and the header show. The rest is a tooltip away. */
+export const TITLE_SHOWN = 100
+
+export const idTooLongMessage = `The ID can have at most ${ID_MAX} characters.`
+export const titleTooLongMessage = `The title can have at most ${TITLE_MAX} characters.`
+
+/** The ID, and after a dash the whole title when there is one. A tooltip uses it. */
+export const reviewLabelFull = (id: string, title?: string | null): string => (title?.trim() ? `${id} - ${title.trim()}` : id)
+
+/** The text of a tooltip for a clipped label: the whole label, or undefined when nothing was clipped, so a tooltip never repeats the visible text. */
+export const reviewLabelTip = (id: string, title?: string | null): string | undefined =>
+  reviewLabel(id, title) === reviewLabelFull(id, title) ? undefined : reviewLabelFull(id, title)
+
+/** What the home list and the header of a review show: the ID, and after a dash the first `TITLE_SHOWN` characters of the title when there is one. A longer title ends with an ellipsis. */
+export function reviewLabel(id: string, title?: string | null): string {
+  const t = title?.trim()
+  if (!t) return id
+  return `${id} - ${t.length > TITLE_SHOWN ? `${t.slice(0, TITLE_SHOWN).trimEnd()}…` : t}`
+}
 
 export interface BranchStatus {
   kind: 'level' | 'behind' | 'unknown' | 'none'
@@ -273,17 +303,17 @@ export function suggestReviewName(input: { issueKeys: string[]; refs: ChangeRef[
   return first ? (first.provider === 'local' ? changeLabel(first) : `${first.project.slice(first.project.lastIndexOf('/') + 1)}-${first.iid}`) : ''
 }
 
-/** A review name for the comparison: one space between the words, and no difference between capitals and small letters. */
-export const nameKey = (name: string): string => name.trim().replace(/\s+/g, ' ').toLowerCase()
+/** An ID for the comparison: one space between the words, and no difference between capitals and small letters. */
+export const idKey = (id: string): string => id.trim().replace(/\s+/g, ' ').toLowerCase()
 
-/** The slug of the review that already has this name, or null. The name of a review is its title, or its slug when it has no title. `except` is the review that is being edited, which may keep its own name. */
-export function reviewWithName(name: string, reviews: { slug: string; title: string | null }[], except?: string): string | null {
-  const key = nameKey(name)
+/** The slug of the review that already has this ID, or null. `except` is the review that is being edited, which may keep its own ID. */
+export function reviewWithId(id: string, reviews: { slug: string; id: string }[], except?: string): string | null {
+  const key = idKey(id)
   if (key === '') return null
-  return reviews.find((r) => r.slug !== except && nameKey(r.title ?? r.slug) === key)?.slug ?? null
+  return reviews.find((r) => r.slug !== except && idKey(r.id) === key)?.slug ?? null
 }
 
-export const nameTakenMessage = (name: string): string => `A review named "${name.trim()}" already exists. Choose another name.`
+export const idTakenMessage = (id: string): string => `A review with the ID "${id.trim()}" already exists. Choose another ID.`
 
 /** A folder name made from a review name, free among the existing slugs. */
 export function slugFromName(name: string, existing: string[]): string {

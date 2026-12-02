@@ -79,7 +79,7 @@ test('Edit review removes a remote change', async () => {
   await expect(page.getByTestId('mr-y!7')).toBeVisible()
 
   await page.getByTestId('edit-review').click()
-  await expect(page.getByTestId('name')).toHaveValue('Review')
+  await expect(page.getByTestId('id')).toHaveValue('Review')
   await expect(page.getByTestId('urls')).toHaveValue('https://gitlab.com/team/x/-/merge_requests/12\nhttps://gitlab.com/team/y/-/merge_requests/7')
   await page.getByTestId('urls').fill('https://gitlab.com/team/x/-/merge_requests/12')
   await page.getByTestId('check').click()

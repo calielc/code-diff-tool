@@ -22,6 +22,13 @@ async function root(): Promise<Result<string>> {
  */
 const picks = new Map<string, string[]>()
 
+/** Keep paths that the app chose itself, such as the spec files of a launch request, and give the token for them. */
+export function registerPick(paths: string[]): string {
+  const pick = randomUUID()
+  picks.set(pick, paths)
+  return pick
+}
+
 /** Take the paths of a pick. A token works once. */
 export function takePick(token: string | undefined): string[] {
   if (!token) return []
@@ -58,9 +65,7 @@ export function registerIssueHandlers(): void {
       if (r.canceled || r.filePaths.length === 0) return null
       paths = r.filePaths
     }
-    const pick = randomUUID()
-    picks.set(pick, paths)
-    return { pick, names: paths.map((p) => basename(p)) }
+    return { pick: registerPick(paths), names: paths.map((p) => basename(p)) }
   })
 
   handle(CH.issuesAddFiles, z.object({ slug, pick: z.string().uuid() }), async ({ slug: s, pick }): Promise<Result<AddIssuesResult>> => {

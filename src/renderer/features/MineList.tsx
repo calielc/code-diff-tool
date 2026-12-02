@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { DEFAULT_MINE_APPROVALS, DEFAULT_MINE_STATES, type MineItem, type MineRole } from '@shared/my-changes'
-import { reviewMrKey, type ReviewSummary } from '@shared/review'
+import { reviewLabel, reviewLabelFull, reviewMrKey, type ReviewSummary } from '@shared/review'
 import { parseChangeUrl } from '@shared/provider'
 import { rowFromMine, rowFromSnapshot, type ChangeRow, type RowGroupMode } from '@shared/mr-rows'
 import { SORT_KEYS, type MrFilters, type MrSortKey } from '@shared/mr-table'
@@ -128,10 +128,10 @@ export function MineList(props: {
             className="badge-btn"
             data-testid="in-review"
             disabled={!!props.blocked}
-            title={props.blocked ? `${props.blocked} is not ready, so reviews cannot open.` : `Open the review ${r.title ?? r.slug}`}
+            title={props.blocked ? `${props.blocked} is not ready, so reviews cannot open.` : `Open the review ${reviewLabelFull(r.id, r.title)}`}
             onClick={() => props.onOpenReview(r.slug)}
           >
-            ✓ {r.title ?? r.slug} · Open
+            ✓ {reviewLabel(r.id, r.title)} · Open
           </button>
         ))}
       </span>

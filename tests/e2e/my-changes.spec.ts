@@ -615,9 +615,9 @@ test('New review opens the form with the urls of every ticked change from both t
   await page.waitForTimeout(1500)
   expect(await readCount(f, glUrl(1))).toBe(1) // only the read of the shown row
   await expect(page.getByTestId('check-list')).toHaveCount(0)
-  await page.getByTestId('name').fill('My review')
+  await page.getByTestId('id').fill('My review')
   await page.getByTestId('issues').fill('PROJ-1')
-  await expect(page.getByTestId('name')).toHaveValue('My review')
+  await expect(page.getByTestId('id')).toHaveValue('My review')
   // The review is made only when the user presses Create
   expect(f.bodies.filter((c) => c.method === 'POST' && c.endpoint !== 'graphql')).toHaveLength(0)
 

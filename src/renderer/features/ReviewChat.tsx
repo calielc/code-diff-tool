@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { reviewChatPrompt } from '@shared/prompts'
+import { reviewLabelFull } from '@shared/review'
 import { ChatInput, Messages, ModelSelect } from './ChatUi'
 import { useReview } from './review-context'
 import { loadModel, saveModel, useChat, type Model } from './useChat'
@@ -19,7 +20,7 @@ export function ReviewChat(): React.JSX.Element {
     request: (question, resume) => ({
       kind: 'review',
       slug: r.slug,
-      prompt: reviewChatPrompt({ mrCount: r.data.mrs.length, title: r.data.title, screen: r.screen, question, resume })
+      prompt: reviewChatPrompt({ mrCount: r.data.mrs.length, title: reviewLabelFull(r.data.id, r.data.title), screen: r.screen, question, resume })
     })
   })
 

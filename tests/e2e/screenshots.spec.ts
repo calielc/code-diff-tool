@@ -303,7 +303,16 @@ test('screenshots of the main screens', async () => {
   await page.getByTestId('home-tab-assigned').click()
   await expect(page.locator('tr[data-testid^="mr-"]').first()).toBeVisible()
   await expect(page.locator('tr[data-testid^="mr-"]').getByText('…')).toHaveCount(0, { timeout: 20_000 })
+  await page
+    .getByRole('checkbox', { name: /^Select / })
+    .nth(0)
+    .check()
+  await page
+    .getByRole('checkbox', { name: /^Select / })
+    .nth(1)
+    .check()
   await shot('home-assigned')
+  await page.getByTestId('clear-picks').click()
   await page.getByTestId('home-tab-reviewer').click()
   await expect(page.locator('tr[data-testid^="mr-"]').first()).toBeVisible()
   await expect(page.locator('tr[data-testid^="mr-"]').getByText('…')).toHaveCount(0, { timeout: 20_000 })

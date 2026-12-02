@@ -64,6 +64,7 @@ export const CH = {
   prefsSet: 'prefs:set',
   reviewsAddTo: 'reviews:addTo',
   reviewsStatus: 'reviews:status',
+  reviewsRevealLocal: 'reviews:revealLocal',
   launchTake: 'launch:take',
   launchNew: 'launch:new',
   changesMine: 'changes:mine',

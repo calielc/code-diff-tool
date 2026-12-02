@@ -37,6 +37,13 @@ export function parseChangeUrl(url: string): ChangeRef | null {
   return null
 }
 
+/** The address of a change in the browser. A local change has none. */
+export function changeUrl(r: Pick<ChangeRef, 'provider' | 'host' | 'project' | 'iid'>): string | null {
+  if (r.provider === 'github') return `https://${r.host}/${r.project}/pull/${r.iid}`
+  if (r.provider === 'gitlab') return `https://${r.host}/${r.project}/-/merge_requests/${r.iid}`
+  return null
+}
+
 const WIP_SUFFIX = '?wip'
 const LOCAL_RE = /^(?:\/|[A-Za-z]:[\\/])/
 

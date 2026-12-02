@@ -32,7 +32,7 @@ test('the list of reviews has a Name column and no Slug column, and the filter w
   await started.app.close()
 })
 
-test('the filter box sits at the left above the grid, and the page has no heading and no count under it', async () => {
+test('the filter box sits in the tab bar next to Start review, and the page has no heading and no count under it', async () => {
   // Arrange
   const env = makeEnv()
   seedReview(env, 'R-1')
@@ -45,10 +45,12 @@ test('the filter box sits at the left above the grid, and the page has no headin
   const input = await page.getByLabel('Filter reviews').boundingBox()
   const table = await page.locator('table.reviews').boundingBox()
 
-  // Assert: the box is above the grid, at its left edge
+  // Assert: the box is in the tab bar, above the grid, and the Start review button is at its right
   expect(input).not.toBeNull()
   expect(input!.y + input!.height).toBeLessThanOrEqual(table!.y)
-  expect(Math.abs(input!.x - table!.x)).toBeLessThan(4)
+  await expect(page.locator('.tabbar').getByLabel('Filter reviews')).toBeVisible()
+  const button = await page.getByTestId('new-review').boundingBox()
+  expect(input!.x + input!.width).toBeLessThanOrEqual(button!.x)
   await expect(page.getByRole('heading', { name: 'Reviews' })).toHaveCount(0)
 
   // The count of the reviews shows once, in the footer of the grid, and not under the heading
@@ -85,8 +87,10 @@ test('the Open and Delete buttons of every review are visible and clickable with
 
   // Assert: no hover and no selection of that row
   await expect(second.getByRole('button', { name: 'Open' })).toBeVisible({ timeout: SHORT })
-  await expect(second.getByRole('button', { name: 'Delete review R-2' })).toBeVisible()
-  await second.getByRole('button', { name: 'Delete review R-2' }).click()
+  await expect(second.getByRole('button', { name: 'Delete review R-2' })).toHaveCount(0)
+  await second.click()
+  await expect(page.getByTestId('review-preview').getByRole('button', { name: 'Delete review R-2' })).toBeVisible()
+  await page.getByTestId('review-preview').getByRole('button', { name: 'Delete review R-2' }).click()
   await expect(page.getByRole('dialog')).toBeVisible({ timeout: SHORT })
   await started.app.close()
 })
@@ -336,5 +340,77 @@ test('the Approved, Comments and Pipelines headers sort the reviews, and the Sum
   // The old status is gone
   await expect(page.getByRole('button', { name: /^Summarised/ })).toHaveCount(0)
   await expect(page.getByRole('group', { name: 'Show reviews by summarised state' })).toHaveCount(0)
+  await started.app.close()
+})
+
+test('the panel of a review lists its remote changes, issues and local changes as links', async () => {
+  // Arrange
+  const env = makeEnv()
+  seedReview(env, 'R-1', {
+    mrs: [
+      { provider: 'local', host: 'local', projectPath: '/work/api', iid: 1, branch: 'feat/x' },
+      { provider: 'gitlab', host: 'gitlab.com', projectPath: 'team/backend/x', iid: 12 },
+      { provider: 'github', host: 'github.com', projectPath: 'acme/docs', iid: 87 }
+    ],
+    issues: ['PROJ-9', 'spec-note.md']
+  })
+  const started = await launch(env, mrFixture('team/backend/x', 12, env.shas.a, env.shas.b))
+  forge = started.forge
+  const page = await home(started.app)
+
+  // Act
+  await page.getByTestId('review-R-1').click()
+  const panel = page.getByTestId('review-preview')
+
+  // Assert: the remote changes come first, each with its address, then the local change
+  const changes = panel.getByTestId('preview-changes').locator('li')
+  await expect(changes).toHaveCount(3, { timeout: SHORT })
+  await expect(changes.nth(0).locator('a')).toHaveText('backend/x!12')
+  await expect(changes.nth(0).locator('a')).toHaveAttribute('href', 'https://gitlab.com/team/backend/x/-/merge_requests/12')
+  await expect(changes.nth(1).locator('a')).toHaveAttribute('href', 'https://github.com/acme/docs/pull/87')
+  await expect(changes.nth(2).getByRole('button', { name: 'feat/x' })).toHaveAttribute('title', 'Show /work/api in the file manager')
+
+  // Assert: the Jira key and the spec file
+  const issues = panel.getByTestId('preview-issues').locator('li')
+  await expect(issues).toHaveCount(2)
+  await expect(issues.nth(0)).toContainText('PROJ-9')
+  await expect(issues.nth(1)).toContainText('spec-note.md')
+  await expect(issues.nth(1)).toContainText('spec file')
+  await started.app.close()
+})
+
+test('the Reviews tab shows how many reviews there are', async () => {
+  // Arrange
+  const env = makeEnv()
+  seedReview(env, 'R-1')
+  seedReview(env, 'R-2', { title: 'Second review' })
+  const started = await launch(env, mrFixture('team/backend/x', 12, env.shas.a, env.shas.b))
+  forge = started.forge
+  const page = await home(started.app)
+
+  // Act and assert
+  await expect(page.getByTestId('home-count-reviews')).toHaveText('2', { timeout: SHORT })
+  await started.app.close()
+})
+
+test('in a window of 1100 pixels the panel stays at the right of the list, and the list needs no sideways scroll', async () => {
+  // Arrange
+  const env = makeEnv()
+  seedReview(env, 'R-1')
+  seedReview(env, 'R-2', { title: 'Second review' })
+  const started = await launch(env, mrFixture('team/backend/x', 12, env.shas.a, env.shas.b))
+  forge = started.forge
+  const page = await home(started.app)
+
+  // Act
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await page.getByTestId('review-R-1').click()
+
+  // Assert: the panel is beside the table, and everything fits
+  const table = (await page.locator('table.reviews').boundingBox())!
+  const panel = (await page.getByTestId('review-preview').boundingBox())!
+  await expect.poll(async () => (await page.getByTestId('review-preview').boundingBox())!.x).toBeGreaterThanOrEqual(table.x + table.width - 1)
+  expect(panel.y).toBeLessThan(table.y + table.height)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
   await started.app.close()
 })

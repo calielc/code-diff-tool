@@ -71,6 +71,8 @@ export async function launch(env: Env, fixture: Record<string, unknown>): Promis
 
 export async function home(app: ElectronApplication): Promise<Page> {
   const page = await app.firstWindow()
+  // The columns of the lists hide in a narrow window, and these tests read all of them, so the window is wide.
+  await page.setViewportSize({ width: 1600, height: 900 })
   await expect(page.getByTestId('home-tab-reviews')).toBeVisible()
   return page
 }

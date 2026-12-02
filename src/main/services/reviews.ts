@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, realpath, lstat, rename, rm, stat, writeFile 
 import { dirname, join, sep } from 'node:path'
 import { z } from 'zod'
 import type { ChangeRef } from '@shared/provider'
-import { changeKey, localChangeLine } from '@shared/provider'
+import { changeKey, changeUrl, localChangeLine } from '@shared/provider'
 import {
   MAX_ISSUES,
   MAX_URLS,
@@ -14,7 +14,9 @@ import {
   slugProblem,
   type CheckResult,
   type CheckedMr,
+  type ReviewChangeLink,
   type ReviewFile,
+  type ReviewMr,
   type ReviewSummary,
   ID_MAX,
   idTakenMessage,
@@ -88,7 +90,21 @@ async function exists(path: string): Promise<boolean> {
 }
 
 /** The folders of reviews/ that hold a readable or unreadable review.json. Files and links are not reviews. */
-export async function listReviews(root: string, recent: { slug: string; openedAt: string }[]): Promise<ReviewSummary[]> {
+/** The links of the changes of a review, remote ones first, each group in the order of the file. */
+function changeLinksOf(mrs: ReviewMr[]): ReviewChangeLink[] {
+  const link = (m: ReviewMr): ReviewChangeLink =>
+    m.provider === 'local'
+      ? { label: m.branch ?? m.projectPath.slice(m.projectPath.lastIndexOf('/') + 1), url: null, localIid: m.iid, tip: m.projectPath }
+      : {
+          label: `${m.projectPath.split('/').slice(-2).join('/')}${m.provider === 'github' ? '#' : '!'}${m.iid}`,
+          url: changeUrl({ provider: m.provider, host: m.host, project: m.projectPath, iid: m.iid }),
+          localIid: null,
+          tip: m.projectPath
+        }
+  return [...mrs.filter((m) => m.provider !== 'local'), ...mrs.filter((m) => m.provider === 'local')].map(link)
+}
+
+export async function listReviews(root: string, recent: { slug: string; openedAt: string }[], jiraSite: string | null = null): Promise<ReviewSummary[]> {
   let entries
   try {
     entries = await readdir(reviewsDir(root), { withFileTypes: true })
@@ -105,7 +121,19 @@ export async function listReviews(root: string, recent: { slug: string; openedAt
     const openedAt = recent.find((r) => r.slug === e.name)?.openedAt ?? null
     const parsed = await readReviewFile(root, e.name)
     if (!parsed.ok) {
-      out.push({ slug: e.name, id: e.name, title: null, mrCount: null, mrKeys: [], issueCount: null, modifiedAt, openedAt, unreadable: true })
+      out.push({
+        slug: e.name,
+        id: e.name,
+        title: null,
+        mrCount: null,
+        mrKeys: [],
+        issueCount: null,
+        changeLinks: [],
+        issueLinks: [],
+        modifiedAt,
+        openedAt,
+        unreadable: true
+      })
       continue
     }
     out.push({
@@ -115,6 +143,11 @@ export async function listReviews(root: string, recent: { slug: string; openedAt
       mrCount: parsed.value.mrs.length, // a skipped MR does not count
       mrKeys: parsed.value.mrs.map((m) => reviewMrKey({ host: m.host, project: m.projectPath, iid: m.iid })),
       issueCount: parsed.value.issues.length,
+      changeLinks: changeLinksOf(parsed.value.mrs),
+      issueLinks: parsed.value.issues.map((key) => {
+        const jira = parseIssueKey(key) !== null
+        return { key, url: jira && jiraSite ? `https://${jiraSite}/browse/${key}` : null, file: !jira }
+      }),
       modifiedAt,
       openedAt,
       unreadable: false

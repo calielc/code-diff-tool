@@ -82,7 +82,16 @@ function fixture(s: Setup): Fixture {
       }
     }
     out[`GET ${ep}/approvals`] = { json: { approved_by: [], user_can_approve: true, user_has_approved: false } }
-    out[`GET ${ep}/discussions`] = { json: [] }
+    out[`GET ${ep}/discussions`] = {
+      json: [
+        {
+          id: String(plan.iid).repeat(40).slice(0, 40),
+          notes: [
+            { id: plan.iid, body: `Remark on ${plan.iid}`, resolvable: true, resolved: false, author: { username: 'bob' }, created_at: '2026-01-03T10:00:00Z' }
+          ]
+        }
+      ]
+    }
     out[`GET ${ep}/reviewers`] = { json: [] }
   }
   return out
@@ -234,4 +243,17 @@ test.describe('viewed marks of the Stacked view', () => {
       await app.close()
     }
   })
+})
+
+test('in Stacked, a single file shows no threads of the changes, and a part shows them', async () => {
+  const { app, page } = await launch()
+  try {
+    await show(page, 'Stacked')
+    await rows(page, 'shared.txt').first().click()
+    await expect(page.getByTestId('conversation')).toHaveCount(0)
+    await page.locator('.trow.group').first().click()
+    await expect(page.getByTestId('conversation')).toBeVisible()
+  } finally {
+    await app.close()
+  }
 })

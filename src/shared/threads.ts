@@ -43,3 +43,7 @@ export function draftAtLine(d: PendingComment, mr: string, path: string, line: {
 
 /** A draft with a path and no lines is a comment on the whole file. */
 export const isFileDraft = (d: PendingComment, mr: string, path: string): boolean => d.mr === mr && d.path === path && d.oldLine === null && d.newLine === null
+
+/** The kind of comment a filter button covers: an open thread, a resolved thread, or a note, which is a plain comment that no one can resolve. */
+export type CommentKind = 'open' | 'resolved' | 'notes'
+export const commentKindOf = (t: { resolvable: boolean; resolved: boolean }): CommentKind => (!t.resolvable ? 'notes' : t.resolved ? 'resolved' : 'open')

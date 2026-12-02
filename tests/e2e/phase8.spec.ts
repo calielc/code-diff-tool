@@ -297,7 +297,7 @@ test.describe.serial('the Summarised page', () => {
 
   test('a file in the footer opens in the Linear view', async () => {
     await page.getByTestId('section-files-s2').getByTestId('sfile-a.txt').click()
-    await expect(page.getByTestId('file-scope')).toContainText('!12 · backend/x')
+    await expect(page.getByTestId('file-scope')).toHaveAttribute('title', /!12 · backend\/x/)
     await expect(page.getByTestId('file-header')).toContainText('a.txt')
   })
 })

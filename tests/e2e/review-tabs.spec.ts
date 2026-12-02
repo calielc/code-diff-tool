@@ -4,8 +4,8 @@ import { home, launch, makeEnv, mrFixture, openReview, seedReview, SHORT, type E
 import type { FakeForge } from '../fakes/fake-forge'
 
 const KEY = 'backend/x!12'
-const IDS = ['tab-mrs', 'tab-summarised', 'tab-diff', 'tab-issues', 'tab-ac']
-const LABELS = ['Code changes', 'Summarised', 'Diff', 'Issues', 'Acceptance criteria']
+const IDS = ['tab-mrs', 'tab-diff', 'tab-summarised', 'tab-issues', 'tab-ac']
+const LABELS = ['Code changes', 'Diff', 'Summarised', 'Issues', 'Acceptance criteria']
 
 let forge: FakeForge | undefined
 test.afterEach(async () => {
@@ -60,11 +60,16 @@ test('a new review opens on Code changes', async () => {
   await close()
 })
 
-test('the keys 1 to 5 select the tabs in that order', async () => {
+test('the keys 1, 2, 5 and 6 select the tabs in the order of the rail, and Diff has no key', async () => {
   const { page, close } = await open()
   await expect(page.getByTestId('tab-summarised')).toBeVisible({ timeout: SHORT })
-  for (const [i, id] of IDS.entries()) {
-    await page.keyboard.press(String(i + 1))
+  for (const [key, id] of [
+    ['1', 'tab-mrs'],
+    ['2', 'tab-summarised'],
+    ['5', 'tab-issues'],
+    ['6', 'tab-ac']
+  ]) {
+    await page.keyboard.press(key)
     await expect(page.getByTestId(id)).toHaveAttribute('aria-selected', 'true', { timeout: SHORT })
   }
   await close()
@@ -96,7 +101,31 @@ test('the Summarised tab shows the saved page of sections, and the Diff tab does
   await close()
 })
 
-test('the Diff tab has no Summarised button, and keeps Linear and Stacked', async () => {
+test('the rail shows Summarised, Linear and Stacked under Diff, as flavors of it', async () => {
+  const { page, close } = await open()
+  const names = await page.locator('.reviewbody > .tabs > button').evaluateAll((els) => els.map((el) => (el.firstChild?.textContent ?? '').trim()))
+  expect(names).toEqual(['Code changes', 'Diff', 'Summarised', 'Linear', 'Stacked', 'Issues', 'Acceptance criteria'])
+  await page.getByTestId('flavor-mr').click()
+  await expect(page.getByTestId('diff-tab')).toBeVisible()
+  await expect(page.getByTestId('flavor-mr')).toHaveClass(/on/)
+  await close()
+})
+
+test('the keys 1 to 6 follow the rail, Diff has no number, and each other item shows its number', async () => {
+  const { page, close } = await open()
+  const keys = await page.locator('.reviewbody > .tabs > button .tkey').allTextContents()
+  expect(keys).toEqual(['1', '2', '3', '4', '5', '6'])
+  await page.locator('body').click()
+  await page.keyboard.press('2')
+  await expect(page.getByTestId('tab-summarised')).toHaveAttribute('aria-selected', 'true', { timeout: SHORT })
+  await page.keyboard.press('3')
+  await expect(page.getByTestId('flavor-mr')).toHaveClass(/on/, { timeout: SHORT })
+  await page.keyboard.press('6')
+  await expect(page.getByTestId('tab-ac')).toHaveAttribute('aria-selected', 'true', { timeout: SHORT })
+  await close()
+})
+
+test('the Diff tab has no Summarised button in its toolbar, and keeps Linear and Stacked', async () => {
   const { page, close } = await open()
   await page.getByTestId('tab-diff').click()
   await expect(page.getByRole('button', { name: 'Linear', exact: true })).toBeVisible()

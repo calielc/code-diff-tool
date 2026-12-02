@@ -1575,3 +1575,223 @@ tr.foldrow td {
 .filechip.mirror {
   border-style: dashed;
 }
+
+/* ---- the review: the tabs stand at the left, and the filters of the Diff tab share one line ---- */
+.page.wide > .reviewbody {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 14px;
+}
+.reviewbody > .tabs {
+  flex: none;
+  flex-direction: column;
+  width: 150px;
+  gap: 2px;
+  margin: 0;
+  padding: 4px 10px 0 0;
+  border-bottom: 0;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+.reviewbody > .tabs button {
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border-bottom: 0;
+  border-left: 3px solid transparent;
+  border-radius: 6px;
+  text-align: left;
+}
+.reviewbody > .tabs button:hover {
+  background: var(--panel);
+}
+.reviewbody > .tabs button.on {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+.reviewbody > .tabs .tkey {
+  margin-left: auto;
+}
+.reviewmain {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.reviewmain > .difftab,
+.reviewmain > .tabpane {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* Both groups of filters sit on one line. The line wraps only when the window is too narrow for it. */
+.difftab .difftoolbar {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.difftoolbar .toolrow {
+  gap: 6px 12px;
+}
+.difftoolbar .toolrow + .toolrow {
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+.difftoolbar .seg button {
+  padding: 4px 6px;
+  font-size: 11.5px;
+}
+.difftoolbar .glabel {
+  font-size: 11.5px;
+}
+.difftoolbar .fgroup {
+  gap: 4px;
+}
+.difftoolbar .toolrow {
+  gap: 6px 10px;
+}
+.difftoolbar .toolrow + .toolrow {
+  padding-left: 10px;
+}
+/* Summarised, Linear and Stacked are flavors of the Diff tab. They stand under Diff in the rail, a little to the right. */
+.reviewbody > .tabs button.flavor {
+  padding: 5px 10px 5px 26px;
+  font-size: 12.5px;
+}
+.reviewbody > .tabs button.flavor:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The filters of the files stand in the file panel, under the box that searches the names. Noise and Layout are about the drawing, so they stand in the header of the file. */
+.filetree .filefilters {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 6px 0 8px;
+}
+.filefilters .fgroup {
+  width: 100%;
+}
+.filefilters .glabel {
+  flex: none;
+  width: 64px;
+}
+.filefilters .seg {
+  min-width: 0;
+}
+.fileheader .fh2 {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.filefilters .glabel {
+  width: 58px;
+}
+.filefilters .seg button {
+  padding: 4px 6px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.filetree .filtersbox,
+.filetree .filtershead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 6px 0 0;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+.filtershead:hover {
+  color: var(--fg);
+}
+.filtercount {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10.5px;
+  text-align: center;
+}
+.filetree .filefilters[hidden] {
+  display: none;
+}
+.filefilters > input {
+  width: 100%;
+}
+
+.fileheader {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.fileheader .fh2 {
+  margin-top: 4px;
+  font-size: 11px;
+  min-height: 20px;
+  gap: 6px;
+}
+.fileheader .fh2 .commitchip,
+.fileheader .fh2 .headchip {
+  font-size: 10.5px;
+  padding: 0 7px;
+  margin-left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.fileheader .fh2 .headchip.on {
+  background: var(--seg-on);
+  font-weight: 600;
+}
+.fileheader .fh2 .counts {
+  font-size: 11px;
+}
+.fileheader .fh1 .filestatus {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--seg-on);
+  color: var(--accent);
+}
+.fileheader .fh1 .filestatus.A {
+  background: color-mix(in srgb, var(--ok) 22%, var(--bg));
+  color: var(--ok);
+}
+.fileheader .fh1 .filestatus.D {
+  background: color-mix(in srgb, var(--bad) 22%, var(--bg));
+  color: var(--bad);
+}
+.fileheader .stackmrs {
+  display: inline-flex;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.filetree .treefoot {
+  position: sticky;
+  bottom: 0;
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  z-index: 2;
+}
+.filetree .filefilters:not([hidden]) {
+  padding-bottom: 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { reviewLabel, reviewLabelTip, type BuildResult } from '@shared/review'
 import { DEFAULT_MR_FILTERS, DEFAULT_MR_SORT, approveAllCandidates, mrStateKey, mrVisible, SORT_KEYS, type MrSortKey } from '@shared/mr-table'
 import { rowFromSnapshot, stateCounts, type RowGroupMode } from '@shared/mr-rows'
@@ -23,11 +23,22 @@ const GROUP_MODES: RowGroupMode[] = ['none', 'repo', 'state', 'approval', 'updat
 
 const TABS: { id: Tab; label: string; testId: string }[] = [
   { id: 'mrs', label: 'Code changes', testId: 'tab-mrs' },
-  { id: 'summarised', label: 'Summarised', testId: 'tab-summarised' },
   { id: 'diff', label: 'Diff', testId: 'tab-diff' },
+  { id: 'summarised', label: 'Summarised', testId: 'tab-summarised' },
   { id: 'issues', label: 'Issues', testId: 'tab-issues' },
   { id: 'ac', label: 'Acceptance criteria', testId: 'tab-ac' }
 ]
+
+/** The keys 1 to 6 follow the rail from the top. Diff has no key of its own, because it is a group: its flavors Summarised, Linear and Stacked have the keys. */
+const RAIL_KEYS: { tab: Tab; view?: 'mr' | 'combined' }[] = [
+  { tab: 'mrs' },
+  { tab: 'summarised' },
+  { tab: 'diff', view: 'mr' },
+  { tab: 'diff', view: 'combined' },
+  { tab: 'issues' },
+  { tab: 'ac' }
+]
+const TAB_KEY: Record<Tab, number | null> = { mrs: 1, diff: null, summarised: 2, issues: 5, ac: 6 }
 
 // Other screens import the text of a state from here.
 export { STATE_TEXT }
@@ -55,6 +66,16 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
   // The tab, the sort, the filters, the grouping and the collapsed groups of this review are kept in the settings file, for this review only.
   const scope = reviewScope(r.slug)
   const [tab, setTab] = usePref(scope, 'tab', (v) => parseChoice(v, TAB_IDS, 'mrs'))
+  // The Diff tab has three flavors: Summarised, Linear and Stacked. The rail picks them, so the view of the Diff tab is kept here.
+  const hasCombined = r.data.combined.length > 0
+  const [diffView, setDiffView] = usePref<'mr' | 'combined'>(scope, 'diff.view', (v) => (v === 'combined' && hasCombined ? 'combined' : 'mr'))
+  const partsBadge = r.data.combined.length > 0 && new Set(r.data.combined.map((p) => p.repo)).size < r.data.combined.length
+  const combinedTip = !hasCombined
+    ? 'Stacked needs 2+ change requests in the same repository'
+    : [
+        ...r.data.combined.filter((p) => p.reason).map((p) => `${p.repo}: a part ${p.reason}`),
+        'Each part combines the change requests that merge cleanly in order.'
+      ].join('\n')
   const [editing, setEditing] = useState(false)
   const [submitFor, setSubmitFor] = useState<string | null>(null)
   const { data } = r
@@ -150,9 +171,11 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
   const fileIds = data.mrs.flatMap((m) => m.files.map((f) => `mr:${m.key}|${f.path}`))
   const fileTotal = fileIds.length
   const viewedCount = fileIds.filter((id) => r.viewed.has(id)).length
-  // The keys 1 to 5 switch the tab, unless the reviewer is typing. Ctrl+Tab and Ctrl+Shift+Tab walk through the tabs.
+  // The keys 1 to 6 pick an item of the rail, unless the reviewer is typing. Ctrl+Tab and Ctrl+Shift+Tab walk through the tabs.
   const tabNow = useRef(tab)
   tabNow.current = tab
+  const flavorNow = useRef({ setDiffView, hasCombined })
+  flavorNow.current = { setDiffView, hasCombined }
   useEffect(() => {
     const on = (e: KeyboardEvent): void => {
       // Ctrl+Tab goes to the next tab and Ctrl+Shift+Tab to the prior one, in the order of the tabs, also while typing
@@ -165,7 +188,10 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
       const t = e.target as HTMLElement | null
       if (e.ctrlKey || e.metaKey || e.altKey || t?.closest('input, textarea, select, [contenteditable]')) return
       const n = Number(e.key)
-      if (n >= 1 && n <= TABS.length) setTab(TABS[n - 1].id)
+      const item = n >= 1 && n <= RAIL_KEYS.length ? RAIL_KEYS[n - 1] : null
+      if (!item || (item.view === 'combined' && !flavorNow.current.hasCombined)) return
+      if (item.view) flavorNow.current.setDiffView(item.view)
+      setTab(item.tab)
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
@@ -245,127 +271,171 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
                 : 'The AI is writing the Summarised page…'}
         </div>
       )}
-      <div className="tabs" role="tablist">
-        {TABS.map((t, i) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} data-testid={t.testId} onClick={() => setTab(t.id)}>
-            <span>{t.label}</span>
-            {t.id === 'issues' && (
-              <span className="tcount" data-testid="count-issues">
-                {data.issues.length}
-              </span>
-            )}
-            {t.id === 'mrs' && (
-              <>
-                <span className="tcount" data-testid="count-mrs">
-                  {data.mrs.length}/{data.mrs.length + data.skipped.length}
-                </span>
-                {threadTotal > 0 && (
-                  <span className="tthreads" title={`${threadOpen} open of ${threadTotal} threads`}>
-                    💬 {threadOpen}/{threadTotal}
+      <div className="reviewbody">
+        <div className="tabs" role="tablist">
+          {TABS.map((t) => (
+            <Fragment key={t.id}>
+              <button
+                role="tab"
+                aria-selected={tab === t.id}
+                className={[tab === t.id ? 'on' : '', t.id === 'summarised' ? 'flavor' : ''].filter(Boolean).join(' ')}
+                data-testid={t.testId}
+                onClick={() => setTab(t.id)}
+              >
+                <span>{t.label}</span>
+                {t.id === 'issues' && (
+                  <span className="tcount" data-testid="count-issues">
+                    {data.issues.length}
                   </span>
                 )}
-              </>
-            )}
-            {t.id === 'diff' && (
-              <>
-                <span className="tcount" data-testid="count-diff">
-                  {viewedCount}/{fileTotal}
-                </span>
-                {draftCount > 0 && (
-                  <span className="tdrafts" data-testid="count-drafts" title="Your drafts, not posted yet">
-                    {draftCount} {draftCount === 1 ? 'draft' : 'drafts'}
-                  </span>
-                )}
-              </>
-            )}
-            {t.id === 'ac' && (
-              <span className="acdots" data-testid="ac-dots">
-                {(r.ai?.criteria ?? []).map((c, n) => {
-                  const st = r.ai?.ac?.checklist?.find((e) => e.ac === c.name)?.state ?? 'none'
-                  return (
-                    <span key={c.name} className={`acdot ${st}`} title={c.name}>
-                      {n + 1}
-                    </span>
-                  )
-                })}
-              </span>
-            )}
-            <span className="tkey">{i + 1}</span>
-          </button>
-        ))}
-      </div>
-
-      {tab === 'diff' && <DiffTab mode="diff" visible={visibleKey} />}
-      {tab === 'summarised' && <DiffTab mode="summarised" visible={visibleKey} />}
-      {tab !== 'diff' && tab !== 'summarised' && (
-        <div className="tabpane">
-          {tab === 'issues' && (
-            <div className="panelcard">
-              <IssuesTab />
-            </div>
-          )}
-          {tab === 'ac' && <AcTab />}
-          {tab === 'mrs' && (
-            <div className="panelcard">
-              <ChangesTable
-                rows={rows}
-                sort={mrSort}
-                onSort={clickMrHeader}
-                filters={filters}
-                onFilters={setFilters}
-                groupMode={groupMode}
-                onGroupMode={setGroupMode}
-                collapsed={collapsed}
-                onCollapsed={setCollapsed}
-                onAction={(row, action) => void act(row.id, action)}
-                onSubmit={(row) => setSubmitFor(row.id)}
-                busy={busy}
-                errors={errors}
-                headTestId="mrs-summary"
-                head={
+                {t.id === 'mrs' && (
                   <>
-                    <strong>Remote changes</strong>
-                    <span className="muted">
-                      {stateCount.draft} draft · {stateCount.opened} open · {stateCount.merged} merged · {stateCount.closed} closed
-                      {hiddenCount > 0 && `, ${hiddenCount} hidden`}
+                    <span className="tcount" data-testid="count-mrs">
+                      {data.mrs.length}/{data.mrs.length + data.skipped.length}
                     </span>
-                    {canApproveCount > 0 ? (
-                      <span className="okline">{canApproveCount} you can approve</span>
-                    ) : (
-                      <span className="muted">none for you to approve</span>
+                    {threadTotal > 0 && (
+                      <span className="tthreads" title={`${threadOpen} open of ${threadTotal} threads`}>
+                        💬 {threadOpen}/{threadTotal}
+                      </span>
                     )}
                   </>
-                }
-                toolbar={
-                  approveAllNow.keys.length > 0 && (
-                    <button className="primary" title={approveAllNow.tooltip} disabled={anyBusy} onClick={() => void approveAll(approveAllNow.keys)}>
-                      {anyBusy ? 'Approving…' : `Approve all (${approveAllNow.keys.length})`}
-                    </button>
-                  )
-                }
-                emptyText={
-                  rows.length === 0
-                    ? 'No remote changes in this review. Use Edit review to add a GitLab or GitHub URL.'
-                    : `No remote change has the states and approvals turned on. Turn more on above to see the review's ${rows.length} remote changes.`
-                }
-              />
-              {data.skipped.length > 0 && (
+                )}
+                {t.id === 'diff' && (
+                  <>
+                    <span className="tcount" data-testid="count-diff">
+                      {viewedCount}/{fileTotal}
+                    </span>
+                    {draftCount > 0 && (
+                      <span className="tdrafts" data-testid="count-drafts" title="Your drafts, not posted yet">
+                        {draftCount} {draftCount === 1 ? 'draft' : 'drafts'}
+                      </span>
+                    )}
+                  </>
+                )}
+                {t.id === 'ac' && (
+                  <span className="acdots" data-testid="ac-dots">
+                    {(r.ai?.criteria ?? []).map((c, n) => {
+                      const st = r.ai?.ac?.checklist?.find((e) => e.ac === c.name)?.state ?? 'none'
+                      return (
+                        <span key={c.name} className={`acdot ${st}`} title={c.name}>
+                          {n + 1}
+                        </span>
+                      )
+                    })}
+                  </span>
+                )}
+                {TAB_KEY[t.id] !== null && <span className="tkey">{TAB_KEY[t.id]}</span>}
+              </button>
+              {t.id === 'summarised' && (
                 <>
-                  <h3>Skipped</h3>
-                  <ul className="checklist mono">
-                    {data.skipped.map((s) => (
-                      <li key={s.key} className="muted">
-                        – {s.key} ({s.reason}) {s.title}
-                      </li>
-                    ))}
-                  </ul>
+                  <button
+                    className={`flavor ${tab === 'diff' && diffView === 'mr' ? 'on' : ''}`}
+                    data-testid="flavor-mr"
+                    onClick={() => {
+                      setDiffView('mr')
+                      setTab('diff')
+                    }}
+                  >
+                    <span>Linear</span>
+                    <span className="tkey" aria-hidden="true">
+                      3
+                    </span>
+                  </button>
+                  <button
+                    className={`flavor ${tab === 'diff' && diffView === 'combined' ? 'on' : ''}`}
+                    data-testid="flavor-combined"
+                    disabled={!hasCombined}
+                    title={combinedTip}
+                    onClick={() => {
+                      setDiffView('combined')
+                      setTab('diff')
+                    }}
+                  >
+                    <span>Stacked</span>
+                    {partsBadge && <span className="parts"> {r.data.combined.length} parts</span>}
+                    <span className="tkey" aria-hidden="true">
+                      4
+                    </span>
+                  </button>
                 </>
               )}
-              <LocalChanges mrs={localMrs} />
+            </Fragment>
+          ))}
+        </div>
+        <div className="reviewmain">
+          {tab === 'diff' && <DiffTab mode="diff" visible={visibleKey} view={diffView} onView={setDiffView} />}
+          {tab === 'summarised' && <DiffTab mode="summarised" visible={visibleKey} />}
+          {tab !== 'diff' && tab !== 'summarised' && (
+            <div className="tabpane">
+              {tab === 'issues' && (
+                <div className="panelcard">
+                  <IssuesTab />
+                </div>
+              )}
+              {tab === 'ac' && <AcTab />}
+              {tab === 'mrs' && (
+                <div className="panelcard">
+                  <ChangesTable
+                    rows={rows}
+                    sort={mrSort}
+                    onSort={clickMrHeader}
+                    filters={filters}
+                    onFilters={setFilters}
+                    groupMode={groupMode}
+                    onGroupMode={setGroupMode}
+                    collapsed={collapsed}
+                    onCollapsed={setCollapsed}
+                    onAction={(row, action) => void act(row.id, action)}
+                    onSubmit={(row) => setSubmitFor(row.id)}
+                    busy={busy}
+                    errors={errors}
+                    headTestId="mrs-summary"
+                    head={
+                      <>
+                        <strong>Remote changes</strong>
+                        <span className="muted">
+                          {stateCount.draft} draft · {stateCount.opened} open · {stateCount.merged} merged · {stateCount.closed} closed
+                          {hiddenCount > 0 && `, ${hiddenCount} hidden`}
+                        </span>
+                        {canApproveCount > 0 ? (
+                          <span className="okline">{canApproveCount} you can approve</span>
+                        ) : (
+                          <span className="muted">none for you to approve</span>
+                        )}
+                      </>
+                    }
+                    toolbar={
+                      approveAllNow.keys.length > 0 && (
+                        <button className="primary" title={approveAllNow.tooltip} disabled={anyBusy} onClick={() => void approveAll(approveAllNow.keys)}>
+                          {anyBusy ? 'Approving…' : `Approve all (${approveAllNow.keys.length})`}
+                        </button>
+                      )
+                    }
+                    emptyText={
+                      rows.length === 0
+                        ? 'No remote changes in this review. Use Edit review to add a GitLab or GitHub URL.'
+                        : `No remote change has the states and approvals turned on. Turn more on above to see the review's ${rows.length} remote changes.`
+                    }
+                  />
+                  {data.skipped.length > 0 && (
+                    <>
+                      <h3>Skipped</h3>
+                      <ul className="checklist mono">
+                        {data.skipped.map((s) => (
+                          <li key={s.key} className="muted">
+                            – {s.key} ({s.reason}) {s.title}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  <LocalChanges mrs={localMrs} />
+                </div>
+              )}
             </div>
           )}
         </div>
-      )}
+      </div>
       {editing && (
         <NewReview
           edit={{

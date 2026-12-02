@@ -239,6 +239,7 @@ function AccessForm(props: { row: PrereqRow; onChanged: () => void }): React.JSX
                     type="button"
                     data-testid={`token-page-${access.kind}-${n}`}
                     data-url={option.pageUrl ?? ''}
+                    data-link={option.pageUrl || undefined}
                     disabled={!option.pageUrl}
                     aria-label={`${option.pageLabel}: ${option.label}`}
                     onClick={() => option.pageUrl && void api.system.openExternal(option.pageUrl)}

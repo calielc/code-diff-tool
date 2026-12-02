@@ -194,7 +194,59 @@ export function Home(props: {
   }
 
   const total = reviews?.length ?? 0
+  // The number on a tab. The two lists show it once they were read, because the app reads them only when a list tab shows or at the start.
+  const tabCount = (key: 'reviews' | 'assigned' | 'reviewer'): number | null => {
+    if (key === 'reviews') return reviews === null ? null : total
+    if (!mine.data) return null
+    return mine.data.items.filter((i) => i.roles.includes(key) && (i.state === 'opened' || i.state === 'draft')).length
+  }
   const gate = props.blocked ? 'Fix the Prerequisites first' : undefined
+  // One button on the three tabs. With nothing picked it sits in the tab bar. With changes picked it moves into the selection bar at the foot of the window.
+  const startButton = (
+    <div className="splitbtn" ref={menuRef}>
+      <button className="primary" data-testid="new-review" disabled={!!props.blocked} title={gate} onClick={newReview}>
+        {picked.size > 0 ? `Start review (${picked.size})` : 'Start review'}
+      </button>
+      {picked.size > 0 && existing.length > 0 && (
+        <>
+          <button
+            className="primary caret"
+            data-testid="new-review-menu"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label="Add the picked changes to an existing review"
+            disabled={!!props.blocked}
+            title={gate ?? 'Add the picked changes to an existing review'}
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            ▾
+          </button>
+          {menuOpen && (
+            <ul className="splitmenu" role="menu" data-testid="existing-reviews">
+              <li className="muted small" role="presentation">
+                Add {picked.size} {picked.size === 1 ? 'change' : 'changes'} to…
+              </li>
+              {existing.map((r) => (
+                <li key={r.slug} role="none">
+                  <button
+                    role="menuitem"
+                    data-testid="existing-review"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      setAddTo({ id: '', mrs: [...picked], issues: [], title: '', specs: null, review: r.slug })
+                    }}
+                  >
+                    {reviewLabel(r.id, r.title)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  )
+
   return (
     <div className="page wide" onKeyDown={onKey} tabIndex={0}>
       {props.blocked && (
@@ -221,9 +273,26 @@ export function Home(props: {
               onClick={() => setTab(key)}
             >
               {label}
+              {tabCount(key) !== null && (
+                <span className="tabcount" data-testid={`home-count-${key}`} title={key === 'reviews' ? 'Reviews' : 'Open and draft changes'}>
+                  {tabCount(key)}
+                </span>
+              )}
             </button>
           ))}
         </div>
+        {tab === 'reviews' && total > 0 && (
+          <input
+            ref={filterRef}
+            className="tabfilter"
+            aria-label="Filter reviews"
+            placeholder="Filter reviews"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setFilter('')}
+          />
+        )}
+        {picked.size === 0 && startButton}
       </div>
       {tab !== 'reviews' && (
         <MineList
@@ -254,58 +323,60 @@ export function Home(props: {
 
           {total > 0 && (
             <>
-              <div className="mrtools reviewtools">
-                <input
-                  ref={filterRef}
-                  aria-label="Filter reviews"
-                  placeholder="Filter reviews"
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Escape' && setFilter('')}
+              <div className="reviewgrid">
+                <div className="reviewlist">
+                  <table className="reviews">
+                    <thead>
+                      <tr>
+                        {head('title', 'Name')}
+                        {head('issues', 'Issues', true)}
+                        {head('lastOpened', 'Last opened')}
+                        {head('state', 'Changes')}
+                        {head('approved', 'Approved')}
+                        {head('comments', 'Comments')}
+                        {head('pipeline', 'Pipelines')}
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((r) => (
+                        <tr
+                          key={r.slug}
+                          data-testid={`review-${r.slug}`}
+                          className={r.slug === selected ? 'selected' : ''}
+                          onClick={() => setSelected(r.slug)}
+                          onDoubleClick={() => open(r)}
+                        >
+                          <td className={r.unreadable ? 'bad-text' : 'cut strong'} title={r.unreadable ? undefined : reviewLabelTip(r.id, r.title)}>
+                            {r.unreadable ? 'Unreadable review.json' : reviewLabel(r.id, r.title)}
+                          </td>
+                          <td className="num">{r.issueCount ?? '–'}</td>
+                          <td title={r.openedAt ? when(r.openedAt) : `Last changed ${when(r.modifiedAt)}`}>
+                            {r.openedAt ? relativeTime(r.openedAt) : <span className="muted">Never opened here</span>}
+                          </td>
+                          <StatusCells status={r.unreadable ? null : statuses[r.slug]} />
+                          <td className="rowactions">
+                            <button
+                              disabled={!!props.blocked || r.unreadable}
+                              title={r.unreadable ? 'review.json cannot be read' : gate}
+                              onClick={() => open(r)}
+                            >
+                              Open
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <ReviewPreview
+                  review={rows.find((r) => r.slug === selected) ?? null}
+                  status={selected ? statuses[selected] : undefined}
+                  blockedTitle={gate}
+                  onOpen={open}
+                  onDelete={setDeleting}
                 />
               </div>
-              <table className="reviews">
-                <thead>
-                  <tr>
-                    {head('title', 'Name')}
-                    {head('issues', 'Issues', true)}
-                    {head('lastOpened', 'Last opened')}
-                    {head('state', 'Changes')}
-                    {head('approved', 'Approved')}
-                    {head('comments', 'Comments')}
-                    {head('pipeline', 'Pipelines')}
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr
-                      key={r.slug}
-                      data-testid={`review-${r.slug}`}
-                      className={r.slug === selected ? 'selected' : ''}
-                      onClick={() => setSelected(r.slug)}
-                      onDoubleClick={() => open(r)}
-                    >
-                      <td className={r.unreadable ? 'bad-text' : 'cut strong'} title={r.unreadable ? undefined : reviewLabelTip(r.id, r.title)}>
-                        {r.unreadable ? 'Unreadable review.json' : reviewLabel(r.id, r.title)}
-                      </td>
-                      <td className="num">{r.issueCount ?? '–'}</td>
-                      <td title={r.openedAt ? when(r.openedAt) : `Last changed ${when(r.modifiedAt)}`}>
-                        {r.openedAt ? relativeTime(r.openedAt) : <span className="muted">Never opened here</span>}
-                      </td>
-                      <StatusCells status={r.unreadable ? null : statuses[r.slug]} />
-                      <td className="rowactions">
-                        <button disabled={!!props.blocked || r.unreadable} title={r.unreadable ? 'review.json cannot be read' : gate} onClick={() => open(r)}>
-                          Open
-                        </button>
-                        <button aria-label={`Delete review ${r.slug}`} onClick={() => setDeleting(r.slug)}>
-                          Delete
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
               {rows.length === 0 && (
                 <div className="empty">
                   <p>No review matches "{filter}".</p>
@@ -320,51 +391,17 @@ export function Home(props: {
         </>
       )}
 
-      {/* The same button on the three tabs. The bar sticks to the bottom of the window when the page is long, and sits under the content when it is short. */}
-      <div className="newbar">
-        <div className="splitbtn" ref={menuRef}>
-          <button className="primary" data-testid="new-review" disabled={!!props.blocked} title={gate} onClick={newReview}>
-            {picked.size > 0 ? `Start review (${picked.size})` : 'Start review'}
+      {picked.size > 0 && (
+        <div className="selbar" data-testid="selection-bar">
+          <strong>
+            {picked.size} {picked.size === 1 ? 'change' : 'changes'} selected
+          </strong>
+          {startButton}
+          <button className="link" data-testid="clear-picks" onClick={() => setPicked(new Set())}>
+            Clear
           </button>
-          {picked.size > 0 && existing.length > 0 && (
-            <>
-              <button
-                className="primary caret"
-                data-testid="new-review-menu"
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                aria-label="Add the picked changes to an existing review"
-                disabled={!!props.blocked}
-                title={gate ?? 'Add the picked changes to an existing review'}
-                onClick={() => setMenuOpen((o) => !o)}
-              >
-                ▾
-              </button>
-              {menuOpen && (
-                <ul className="splitmenu" role="menu" data-testid="existing-reviews">
-                  <li className="muted small" role="presentation">
-                    Add {picked.size} {picked.size === 1 ? 'change' : 'changes'} to…
-                  </li>
-                  {existing.map((r) => (
-                    <li key={r.slug} role="none">
-                      <button
-                        role="menuitem"
-                        data-testid="existing-review"
-                        onClick={() => {
-                          setMenuOpen(false)
-                          setAddTo({ id: '', mrs: [...picked], issues: [], title: '', specs: null, review: r.slug })
-                        }}
-                      >
-                        {reviewLabel(r.id, r.title)}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
         </div>
-      </div>
+      )}
 
       {addTo && (
         <AddToReview
@@ -557,5 +594,126 @@ function DeleteDialog(props: { slug: string; onClose: () => void; onDeleted: () 
         </footer>
       </div>
     </div>
+  )
+}
+
+/** The panel at the right of the Reviews list. It shows the selected review and holds the actions that must not be one click away in every row. */
+function ReviewPreview(props: {
+  review: ReviewSummary | null
+  status: ReviewStatus | null | undefined
+  blockedTitle: string | undefined
+  onOpen: (r: ReviewSummary) => void
+  onDelete: (slug: string) => void
+}): React.JSX.Element | null {
+  const r = props.review
+  if (!r) return null
+  const s = props.status
+  const done = !!s && pendingChanges(s) === 0 && s.states.merged > 0
+  return (
+    <aside className="reviewpreview" data-testid="review-preview" aria-label="Selected review">
+      <h2 className="cut-wrap">{r.unreadable ? 'Unreadable review.json' : r.id}</h2>
+      {!r.unreadable && r.title && <p className="muted">{r.title}</p>}
+      {!r.unreadable && (
+        <dl>
+          <dt>Issues</dt>
+          <dd>{r.issueCount ?? '–'}</dd>
+          <dt>State</dt>
+          <dd>
+            {s === undefined && <span className="muted">…</span>}
+            {s === null && <span className="muted">Could not be read</span>}
+            {s && (
+              <span className="statepills">
+                {done && <span className="ok-text strong">all merged</span>}
+                {STATE_WORDS.filter(([k]) => s.states[k] > 0 && !(done && k === 'merged')).map(([k, word]) => (
+                  <span key={k} className={`statepill ${k}`}>
+                    {s.states[k]} {word}
+                  </span>
+                ))}
+                {STATE_WORDS.every(([k]) => s.states[k] === 0) && <span className="muted">–</span>}
+              </span>
+            )}
+          </dd>
+          <dt>Approved</dt>
+          <dd>{s ? `${s.approved} of ${s.total}` : '–'}</dd>
+          <dt>Comments</dt>
+          <dd className={s && s.openThreads > 0 ? 'warn-text' : 'muted'}>{s ? (s.openThreads > 0 ? `${s.openThreads} open` : 'none open') : '–'}</dd>
+          <dt>Pipelines</dt>
+          <dd>
+            {s?.pipeline === 'failed' && <span className="bad-text">{s.failing} failing</span>}
+            {s?.pipeline === 'running' && <span className="warn-text">running</span>}
+            {s?.pipeline === 'passed' && <span className="ok-text">all green</span>}
+            {(!s || s.pipeline === 'none') && <span className="muted">–</span>}
+          </dd>
+          <dt>Changes</dt>
+          <dd>
+            <ul className="linklist" data-testid="preview-changes">
+              {r.changeLinks.length === 0 && <li className="muted">–</li>}
+              {r.changeLinks.map((c) => (
+                <li key={`${c.label}|${c.localIid ?? ''}`}>
+                  {c.url ? (
+                    <a
+                      href={c.url}
+                      data-link
+                      title={c.url}
+                      className="mono"
+                      onClick={(e) => (e.preventDefault(), void api.system.openExternal(c.url as string))}
+                    >
+                      {c.label}
+                    </a>
+                  ) : (
+                    <button
+                      className="link mono"
+                      title={`Show ${c.tip} in the file manager`}
+                      onClick={() => void api.reviews.revealLocal(r.slug, c.localIid as number)}
+                    >
+                      {c.label}
+                    </button>
+                  )}
+                  {c.localIid !== null && <span className="muted small"> local</span>}
+                </li>
+              ))}
+            </ul>
+          </dd>
+          <dt>Jira</dt>
+          <dd>
+            <ul className="linklist" data-testid="preview-issues">
+              {r.issueLinks.length === 0 && <li className="muted">–</li>}
+              {r.issueLinks.map((i) => (
+                <li key={i.key}>
+                  {i.url ? (
+                    <a
+                      href={i.url}
+                      data-link
+                      title={i.url}
+                      className="mono"
+                      onClick={(e) => (e.preventDefault(), void api.system.openExternal(i.url as string))}
+                    >
+                      {i.key}
+                    </a>
+                  ) : (
+                    <span className="mono" title={i.file ? 'A spec file of the review' : 'No Jira access is saved, so there is no link'}>
+                      {i.key}
+                    </span>
+                  )}
+                  {i.file && <span className="muted small"> spec file</span>}
+                </li>
+              ))}
+            </ul>
+          </dd>
+          <dt>Opened</dt>
+          <dd title={r.openedAt ? fullDateTime(r.openedAt) : undefined}>
+            {r.openedAt ? relativeTime(r.openedAt) : <span className="muted">Never opened here</span>}
+          </dd>
+        </dl>
+      )}
+      <div className="rowactions">
+        <button className="primary" disabled={!!props.blockedTitle || r.unreadable} title={props.blockedTitle} onClick={() => props.onOpen(r)}>
+          Open review
+        </button>
+        <button className="danger" aria-label={`Delete review ${r.slug}`} onClick={() => props.onDelete(r.slug)}>
+          Delete…
+        </button>
+      </div>
+    </aside>
   )
 }

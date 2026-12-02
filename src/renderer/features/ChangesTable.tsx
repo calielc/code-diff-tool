@@ -263,10 +263,22 @@ const COLUMN_DEFS: ColumnDef[] = [
       const error = ctx.errors[row.id]
       const mine = busy === 'approve' || busy === 'revoke'
       const shownError = error && (error.action === 'approve' || error.action === 'revoke') ? error : null
+      const author = row.snapshot?.info.author ?? null
+      const marks =
+        author === null || !ctx.onAction
+          ? []
+          : stateActions({ state: row.state, draft: row.draft, author, viewer: row.viewer, viewerState: null, userCanApprove: false, userHasApproved: false })
+      const markBusy = busy === 'mark-ready' || busy === 'mark-draft' || busy === 'reopen'
+      const markError = error && (error.action === 'mark-ready' || error.action === 'mark-draft' || error.action === 'reopen') ? error : null
       return (
-        <td>
+        <td data-testid={`yourreview-${row.id}`}>
           <div className="yourreview">
-            {mine ? (
+            {markBusy ? (
+              <span>
+                <span className="spin">◐ </span>
+                {BUSY_TEXT[busy]}
+              </span>
+            ) : mine ? (
               <span>
                 <span className="spin">◐ </span>
                 {BUSY_TEXT[busy]}
@@ -292,7 +304,29 @@ const COLUMN_DEFS: ColumnDef[] = [
                       : []
                   )}
                 </span>
+                {marks.length > 0 && (
+                  <span className="actions">
+                    {marks.map((a) => (
+                      <button
+                        key={a}
+                        className="markbtn"
+                        title={
+                          a === 'mark-ready'
+                            ? 'Removes the Draft prefix from the title'
+                            : a === 'reopen'
+                              ? 'Opens this change again'
+                              : 'Adds Draft: to the title'
+                        }
+                        onClick={() => ctx.onAction?.(row, a as RowAction)}
+                      >
+                        {a !== 'reopen' && ACTION_ICON[a as 'mark-ready' | 'mark-draft']}
+                        {a === 'mark-ready' ? 'Mark as ready' : a === 'reopen' ? 'Reopen' : 'Mark as draft'}
+                      </button>
+                    ))}
+                  </span>
+                )}
                 {shownError && <span className="err">{shownError.message}</span>}
+                {markError && <span className="err">{markError.message}</span>}
               </>
             )}
           </div>
@@ -308,13 +342,13 @@ const COLUMN_DEFS: ColumnDef[] = [
       snapshotOnly(row, (s) => {
         const comments = commentsCell(s.threads, row.drafts)
         return (
-          <td className="small">
+          <td className="small commentscell" title={[comments.chip, comments.detail].filter(Boolean).join(' ')}>
             {comments.chip && (
               <span className={`threadchip ${comments.tone}`} title={comments.chipTitle ?? undefined}>
                 💬 {comments.chip}
               </span>
             )}{' '}
-            <span className="muted">{comments.detail === 'No threads' || comments.chip ? comments.detail : ''}</span>
+            <span className="muted">{comments.chip ? comments.detail : comments.detail === 'No threads' ? '–' : ''}</span>
             {comments.drafts && (
               <>
                 {' · '}
@@ -335,16 +369,8 @@ const COLUMN_DEFS: ColumnDef[] = [
     key: 'state',
     header: 'State',
     label: 'state',
-    cell: (row, ctx) => {
+    cell: (row) => {
       const key = mrStateKey(row)
-      const author = row.snapshot?.info.author ?? null
-      const actions =
-        author === null || !ctx.onAction
-          ? []
-          : stateActions({ state: row.state, draft: row.draft, author, viewer: row.viewer, viewerState: null, userCanApprove: false, userHasApproved: false })
-      const busy = ctx.busy[row.id]
-      const error = ctx.errors[row.id]
-      const markBusy = busy === 'mark-ready' || busy === 'mark-draft' || busy === 'reopen'
       const autoMerge = row.snapshot?.info.autoMerge
       return (
         <td data-testid={`state-${row.id}`}>
@@ -356,31 +382,6 @@ const COLUMN_DEFS: ColumnDef[] = [
             >
               Auto-merge
             </span>
-          )}
-          {markBusy ? (
-            <span>
-              <span className="spin">◐ </span>
-              {BUSY_TEXT[busy]}
-            </span>
-          ) : (
-            <>
-              {actions.map((a) => (
-                <button
-                  key={a}
-                  className="markbtn"
-                  title={
-                    a === 'mark-ready' ? 'Removes the Draft prefix from the title' : a === 'reopen' ? 'Opens this change again' : 'Adds Draft: to the title'
-                  }
-                  onClick={() => ctx.onAction?.(row, a as RowAction)}
-                >
-                  {a !== 'reopen' && ACTION_ICON[a as 'mark-ready' | 'mark-draft']}
-                  {a === 'mark-ready' ? 'Mark as ready' : a === 'reopen' ? 'Reopen' : 'Mark as draft'}
-                </button>
-              ))}
-              {error && (error.action === 'mark-ready' || error.action === 'mark-draft' || error.action === 'reopen') && (
-                <span className="err">{error.message}</span>
-              )}
-            </>
           )}
         </td>
       )
@@ -547,7 +548,7 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
           </div>
         </div>
       </div>
-      <table className="reviews">
+      <table className={props.leading ? 'reviews adaptive' : 'reviews'}>
         <thead>
           <tr>
             {props.leading && <th>{props.leading.header}</th>}

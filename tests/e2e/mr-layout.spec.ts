@@ -247,11 +247,10 @@ test('the table has the columns, summary, stack pills, your review cells and the
   await expect(await cell(page, 23, 'State')).toContainText('Merged')
   await expect((await cell(page, 27, 'State')).getByText('Auto-merge')).toHaveCount(0)
 
-  // Mark as ready and Mark as draft are in the State cell, only for the viewer's own open MRs.
+  // The State cell has no button. Mark as ready and Mark as draft are in the Your review cell, only for the viewer's own open MRs.
   const stateButtons = async (iid: number): Promise<string[]> => await (await cell(page, iid, 'State')).getByRole('button').allTextContents()
-  expect(await stateButtons(25)).toEqual(['Mark as draft'])
-  await expect((await cell(page, 25, 'State')).getByTestId('icon-mark-draft')).toHaveCount(1)
-  for (const iid of [21, 22, 23, 26, 27]) expect(await stateButtons(iid), `!${iid}`).toEqual([])
+  for (const iid of [21, 22, 23, 25, 26, 27]) expect(await stateButtons(iid), `!${iid}`).toEqual([])
+  await expect((await cell(page, 25, 'Your review')).getByTestId('icon-mark-draft')).toHaveCount(1)
 
   // Your review: the status text and the buttons.
   const review = async (iid: number): Promise<Locator> => await cell(page, iid, 'Your review')
@@ -263,15 +262,15 @@ test('the table has the columns, summary, stack pills, your review cells and the
   await expect(await review(23)).toContainText('Merged, no approval')
   expect(await buttons(23)).toEqual([])
   await expect(await review(25)).toContainText('You are the author')
-  expect(await buttons(25)).toEqual([]) // Mark as draft moved to the State column
+  expect(await buttons(25)).toEqual(['Mark as draft'])
   await expect(await review(26)).toContainText('✓ Approved by you')
   expect(await buttons(26)).toEqual(['Submit review', 'Revoke approval'])
 
-  // Comments: the short text only, and No threads when there is none.
+  // Comments: the short text only, and a dash when there is none.
   const open21 = await cell(page, 21, 'Comments')
   await expect(open21).toContainText('1/1')
   await expect(open21).toContainText('1 open, 0 resolved')
-  await expect(await cell(page, 22, 'Comments')).toHaveText('No threads')
+  await expect(await cell(page, 22, 'Comments')).toHaveText('–')
 
   // A click on a header sorts by it.
   await page.locator('[data-testid="mrs-tab"] table thead th').nth(HEADERS.indexOf('Change request')).getByRole('button').click()

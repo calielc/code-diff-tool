@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ReviewSummary } from '@shared/review'
+import { reviewLabel, reviewLabelTip, reviewWithId, type ReviewSummary } from '@shared/review'
 import type { LaunchRequest } from '@shared/launch'
 import { parseChoice, parseSort, parseText } from '@shared/view-prefs'
 import { api } from '../api'
@@ -26,7 +26,7 @@ type StatusMap = Record<string, ReviewStatus | null | undefined>
 function compare(a: ReviewSummary, b: ReviewSummary, key: SortKey, status: StatusMap): number {
   switch (key) {
     case 'title':
-      return collator.compare(a.title ?? a.slug, b.title ?? b.slug)
+      return collator.compare(reviewLabel(a.id, a.title), reviewLabel(b.id, b.title))
     case 'issues':
       return (a.issueCount ?? -1) - (b.issueCount ?? -1)
     // A review with no status yet comes first when ascending, like a column with no value in the tables of changes.
@@ -99,7 +99,7 @@ export function Home(props: {
   }, [menuOpen])
   const newReview = (): void => {
     setAutoCheck(false)
-    setInitial(picked.size > 0 ? { mrs: [...picked], issues: [], title: '', review: '' } : null)
+    setInitial(picked.size > 0 ? { id: '', mrs: [...picked], issues: [], title: '', specs: null, review: '' } : null)
     setShowNew(true)
   }
   // A request from outside adds to the review it names when that review exists, else it starts a new review.
@@ -108,8 +108,9 @@ export function Home(props: {
     if (!request || props.blocked) return
     props.onLaunchUsed()
     void (async () => {
-      const exists = request.review !== '' && (await api.reviews.list()).some((r) => r.slug === request.review)
-      if (exists) setAddTo(request)
+      // The same ID means the same review: the request is merged into it.
+      const slug = reviewWithId(request.id, await api.reviews.list())
+      if (slug) setAddTo({ ...request, review: slug })
       else {
         setAutoCheck(true)
         setInitial(request)
@@ -153,7 +154,7 @@ export function Home(props: {
 
   const rows = useMemo(() => {
     const text = filter.toLowerCase()
-    const kept = (reviews ?? []).filter((r) => !text || (r.title ?? r.slug).toLowerCase().includes(text))
+    const kept = (reviews ?? []).filter((r) => !text || reviewLabel(r.id, r.title).toLowerCase().includes(text))
     const sign = sort.dir === 'asc' ? 1 : -1
     // Equal values sort by slug ascending in either direction.
     return kept.sort((a, b) => compare(a, b, sort.key, statuses) * sign || collator.compare(a.slug, b.slug))
@@ -284,7 +285,9 @@ export function Home(props: {
                       onClick={() => setSelected(r.slug)}
                       onDoubleClick={() => open(r)}
                     >
-                      <td className={r.unreadable ? 'bad-text' : 'cut strong'}>{r.unreadable ? 'Unreadable review.json' : (r.title ?? r.slug)}</td>
+                      <td className={r.unreadable ? 'bad-text' : 'cut strong'} title={r.unreadable ? undefined : reviewLabelTip(r.id, r.title)}>
+                        {r.unreadable ? 'Unreadable review.json' : reviewLabel(r.id, r.title)}
+                      </td>
                       <td className="num">{r.issueCount ?? '–'}</td>
                       <td title={r.openedAt ?? `Last changed ${when(r.modifiedAt)}`}>
                         {r.openedAt ? when(r.openedAt) : <span className="muted">Never opened here</span>}
@@ -348,10 +351,10 @@ export function Home(props: {
                         data-testid="existing-review"
                         onClick={() => {
                           setMenuOpen(false)
-                          setAddTo({ mrs: [...picked], issues: [], title: '', review: r.slug })
+                          setAddTo({ id: '', mrs: [...picked], issues: [], title: '', specs: null, review: r.slug })
                         }}
                       >
-                        {r.title ?? r.slug}
+                        {reviewLabel(r.id, r.title)}
                       </button>
                     </li>
                   ))}
@@ -365,6 +368,10 @@ export function Home(props: {
       {addTo && (
         <AddToReview
           request={addTo}
+          label={(() => {
+            const r = (reviews ?? []).find((x) => x.slug === addTo.review)
+            return r ? reviewLabel(r.id, r.title) : addTo.review
+          })()}
           onClose={() => setAddTo(null)}
           onDone={(slug) => {
             setAddTo(null)

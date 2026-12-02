@@ -85,16 +85,16 @@ if (!app.requestSingleInstanceLock()) {
     } else if (!win && app.isReady()) {
       main = createWindow()
     }
-    receiveLaunch(parseLaunchRequest(argv.slice(1)))
+    void receiveLaunch(parseLaunchRequest(argv.slice(1)))
   })
   app.on('open-url', (e, url) => {
     e.preventDefault()
-    receiveLaunch(parseLaunchRequest([url]))
+    void receiveLaunch(parseLaunchRequest([url]))
   })
   // The link scheme belongs to the installed app only, so a development run never takes it over.
   if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL)
   // A request in the arguments of the first start waits until the window asks for it.
-  receiveLaunch(parseLaunchRequest(process.argv.slice(1)))
+  void receiveLaunch(parseLaunchRequest(process.argv.slice(1)))
 
   app.whenReady().then(() => {
     // A development run takes its Dock icon from the Electron app in node_modules, so it is set here. A packaged app has its own.

@@ -1,7 +1,7 @@
 import { shell } from 'electron'
 import { z } from 'zod'
 import { CH } from '@shared/channels'
-import { SLUG_RE } from '@shared/review'
+import { ID_MAX, SLUG_RE, TITLE_MAX } from '@shared/review'
 import type { Result } from '@shared/types'
 import { readAppState, writeAppState } from '../services/app-state'
 import { reviewStatus } from '../services/review-status'
@@ -15,7 +15,13 @@ import { takePick } from './issues'
 import { handle } from './guard'
 
 const slug = z.string().regex(SLUG_RE)
-const form = z.object({ urls: z.string().max(50_000), issues: z.string().max(20_000), slug: z.string().max(200), edit: z.boolean().optional() })
+const form = z.object({
+  urls: z.string().max(50_000),
+  issues: z.string().max(20_000),
+  slug: z.string().max(200),
+  edit: z.boolean().optional(),
+  title: z.string().max(200).optional()
+})
 
 async function rootOrError(): Promise<Result<string>> {
   const root = (await readAppState()).workspaceRoot
@@ -43,7 +49,13 @@ export function registerReviewHandlers(): void {
 
   handle(
     CH.reviewsCreate,
-    form.extend({ title: z.string(), overwrite: z.boolean(), pick: z.string().uuid().optional(), dropFiles: z.array(z.string().max(300)).max(100).optional() }),
+    form.extend({
+      id: z.string(),
+      title: z.string().max(TITLE_MAX).optional(),
+      overwrite: z.boolean(),
+      pick: z.string().uuid().optional(),
+      dropFiles: z.array(z.string().max(300)).max(100).optional()
+    }),
     async (input): Promise<Result<{ slug: string; problems: Record<string, string> }>> => {
       const root = await rootOrError()
       if (!root.ok) return root
@@ -87,9 +99,9 @@ export function registerReviewHandlers(): void {
     cancelBuild(s)
   })
 
-  handle(CH.reviewsRename, z.object({ slug, title: z.string().trim().min(1).max(200) }), async (input): Promise<Result<{ title: string }>> => {
+  handle(CH.reviewsRename, z.object({ slug, id: z.string().trim().min(1).max(ID_MAX) }), async (input): Promise<Result<{ id: string }>> => {
     const root = await rootOrError()
-    return root.ok ? renameReview(root.value, input.slug, input.title) : root
+    return root.ok ? renameReview(root.value, input.slug, input.id) : root
   })
 
   handle(CH.reviewsDeleteInfo, slug, async (s): Promise<Result<{ path: string; pending: number }>> => {

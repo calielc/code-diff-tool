@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BuildResult } from '@shared/review'
+import { reviewLabel, reviewLabelTip, type BuildResult } from '@shared/review'
 import { DEFAULT_MR_FILTERS, DEFAULT_MR_SORT, approveAllCandidates, mrStateKey, mrVisible, SORT_KEYS, type MrSortKey } from '@shared/mr-table'
 import { rowFromSnapshot, stateCounts, type RowGroupMode } from '@shared/mr-rows'
 import { parseChoice, parseFlags, parseList, parseSort, sortToPref } from '@shared/view-prefs'
@@ -192,7 +192,9 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
         <button className="ghost" onClick={props.onHome} title="Back to the reviews">
           ← Reviews
         </button>
-        <h1 data-testid="review-name">{data.title}</h1>
+        <h1 data-testid="review-name" title={reviewLabelTip(data.id, data.title)}>
+          {reviewLabel(data.id, data.title)}
+        </h1>
         <span className="sub" data-testid="subtitle">
           {[
             rows.length > 0 || localMrs.length === 0 ? `${rows.length} remote ${rows.length === 1 ? 'change' : 'changes'}` : '',

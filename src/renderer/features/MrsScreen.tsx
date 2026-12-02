@@ -21,6 +21,57 @@ type Tab = 'mrs' | 'summarised' | 'diff' | 'issues' | 'ac'
 const TAB_IDS: Tab[] = ['mrs', 'summarised', 'diff', 'issues', 'ac']
 const GROUP_MODES: RowGroupMode[] = ['none', 'repo', 'state', 'approval', 'updated']
 
+/** The icon of a rail item: a 16 pixel line drawing, no text. */
+function RailIcon(props: { name: Tab | 'linear' | 'stacked' }): React.JSX.Element {
+  const paths: Record<string, React.ReactNode> = {
+    mrs: (
+      <>
+        <circle cx="4" cy="3.5" r="1.6" />
+        <circle cx="4" cy="12.5" r="1.6" />
+        <circle cx="12" cy="12.5" r="1.6" />
+        <path d="M4 5.1v5.8M12 10.9V7.5A2.5 2.5 0 0 0 9.5 5H8" />
+      </>
+    ),
+    diff: (
+      <>
+        <rect x="2.5" y="1.8" width="11" height="12.4" rx="1.6" />
+        <path d="M5.5 6h5M8 3.8v4.4M5.5 11h5" />
+      </>
+    ),
+    summarised: <path d="M2.5 3.5h11M2.5 6.8h11M2.5 10.1h7M2.5 13.2h4" />,
+    linear: <path d="M3 3.5h10M3 8h10M3 12.5h10" />,
+    stacked: <path d="M8 2 14 5 8 8 2 5ZM2 8l6 3 6-3M2 11l6 3 6-3" />,
+    issues: (
+      <>
+        <circle cx="8" cy="8" r="5.8" />
+        <circle cx="8" cy="8" r="1.4" />
+      </>
+    ),
+    ac: (
+      <>
+        <circle cx="8" cy="8" r="5.8" />
+        <path d="m5.4 8.2 1.9 1.9 3.3-3.8" />
+      </>
+    )
+  }
+  return (
+    <svg
+      className="ricon"
+      viewBox="0 0 16 16"
+      width="14"
+      height="14"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {paths[props.name]}
+    </svg>
+  )
+}
+
 const TABS: { id: Tab; label: string; testId: string }[] = [
   { id: 'mrs', label: 'Code changes', testId: 'tab-mrs' },
   { id: 'diff', label: 'Diff', testId: 'tab-diff' },
@@ -218,20 +269,22 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
         <button className="ghost" onClick={props.onHome} title="Back to the reviews">
           ← Reviews
         </button>
-        <h1 data-testid="review-name" title={reviewLabelTip(data.id, data.title)}>
-          {reviewLabel(data.id, data.title)}
-        </h1>
-        <span className="sub" data-testid="subtitle">
-          {[
-            rows.length > 0 || localMrs.length === 0 ? `${rows.length} remote ${rows.length === 1 ? 'change' : 'changes'}` : '',
-            localMrs.length > 0 ? `${localMrs.length} local ${localMrs.length === 1 ? 'change' : 'changes'}` : ''
-          ]
-            .filter(Boolean)
-            .join(', ')}{' '}
-          in {repoCount} {repoCount === 1 ? 'repository' : 'repositories'}
-          {data.viewer && ` · signed in as ${data.viewer}`}
-          {data.issues.length > 0 && ` · ${data.issues.map((t) => t.key).join(', ')}`}
-        </span>
+        <div className="headtitle">
+          <h1 data-testid="review-name" title={reviewLabelTip(data.id, data.title)}>
+            {reviewLabel(data.id, data.title)}
+          </h1>
+          <span className="sub" data-testid="subtitle">
+            {[
+              rows.length > 0 || localMrs.length === 0 ? `${rows.length} remote ${rows.length === 1 ? 'change' : 'changes'}` : '',
+              localMrs.length > 0 ? `${localMrs.length} local ${localMrs.length === 1 ? 'change' : 'changes'}` : ''
+            ]
+              .filter(Boolean)
+              .join(', ')}{' '}
+            in {repoCount} {repoCount === 1 ? 'repository' : 'repositories'}
+            {data.viewer && ` · signed in as ${data.viewer}`}
+            {data.issues.length > 0 && ` · ${data.issues.map((t) => t.key).join(', ')}`}
+          </span>
+        </div>
         <button
           className="editreview"
           data-testid="edit-review"
@@ -282,49 +335,58 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
                 data-testid={t.testId}
                 onClick={() => setTab(t.id)}
               >
-                <span>{t.label}</span>
-                {t.id === 'issues' && (
-                  <span className="tcount" data-testid="count-issues">
-                    {data.issues.length}
-                  </span>
-                )}
-                {t.id === 'mrs' && (
-                  <>
-                    <span className="tcount" data-testid="count-mrs">
-                      {data.mrs.length}/{data.mrs.length + data.skipped.length}
-                    </span>
-                    {threadTotal > 0 && (
-                      <span className="tthreads" title={`${threadOpen} open of ${threadTotal} threads`}>
-                        💬 {threadOpen}/{threadTotal}
-                      </span>
-                    )}
-                  </>
-                )}
-                {t.id === 'diff' && (
-                  <>
-                    <span className="tcount" data-testid="count-diff">
-                      {viewedCount}/{fileTotal}
-                    </span>
-                    {draftCount > 0 && (
-                      <span className="tdrafts" data-testid="count-drafts" title="Your drafts, not posted yet">
-                        {draftCount} {draftCount === 1 ? 'draft' : 'drafts'}
-                      </span>
-                    )}
-                  </>
-                )}
-                {t.id === 'ac' && (
-                  <span className="acdots" data-testid="ac-dots">
-                    {(r.ai?.criteria ?? []).map((c, n) => {
-                      const st = r.ai?.ac?.checklist?.find((e) => e.ac === c.name)?.state ?? 'none'
-                      return (
-                        <span key={c.name} className={`acdot ${st}`} title={c.name}>
-                          {n + 1}
-                        </span>
-                      )
-                    })}
-                  </span>
-                )}
+                <RailIcon name={t.id} />
+                <span className="tlabel">{t.label}</span>
                 {TAB_KEY[t.id] !== null && <span className="tkey">{TAB_KEY[t.id]}</span>}
+                <span className="tmeta">
+                  {t.id === 'issues' && (
+                    <span className="tcount" data-testid="count-issues">
+                      {data.issues.length}
+                    </span>
+                  )}
+                  {t.id === 'mrs' && (
+                    <>
+                      <span className="tcount" data-testid="count-mrs">
+                        {data.mrs.length}/{data.mrs.length + data.skipped.length}
+                      </span>
+                      {threadTotal > 0 && (
+                        <span className="tthreads" title={`${threadOpen} open of ${threadTotal} threads`}>
+                          💬 {threadOpen}/{threadTotal}
+                        </span>
+                      )}
+                    </>
+                  )}
+                  {t.id === 'diff' && (
+                    <>
+                      <span className="tcount" data-testid="count-diff">
+                        {viewedCount}/{fileTotal}
+                      </span>
+                      {draftCount > 0 && (
+                        <span className="tdrafts" data-testid="count-drafts" title="Your drafts, not posted yet">
+                          {draftCount} {draftCount === 1 ? 'draft' : 'drafts'}
+                        </span>
+                      )}
+                    </>
+                  )}
+                  {t.id === 'ac' && (
+                    <span className="acdots" data-testid="ac-dots">
+                      {(r.ai?.criteria ?? []).length > 0 && (
+                        <span className="acmet">
+                          {(r.ai?.criteria ?? []).filter((c) => r.ai?.ac?.checklist?.find((e) => e.ac === c.name)?.state === 'covered').length} of{' '}
+                          {(r.ai?.criteria ?? []).length} met
+                        </span>
+                      )}
+                      {(r.ai?.criteria ?? []).map((c, n) => {
+                        const st = r.ai?.ac?.checklist?.find((e) => e.ac === c.name)?.state ?? 'none'
+                        return (
+                          <span key={c.name} className={`acdot ${st}`} title={c.name}>
+                            {n + 1}
+                          </span>
+                        )
+                      })}
+                    </span>
+                  )}
+                </span>
               </button>
               {t.id === 'summarised' && (
                 <>
@@ -336,7 +398,8 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
                       setTab('diff')
                     }}
                   >
-                    <span>Linear</span>
+                    <RailIcon name="linear" />
+                    <span className="tlabel">Linear</span>
                     <span className="tkey" aria-hidden="true">
                       3
                     </span>
@@ -351,11 +414,16 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
                       setTab('diff')
                     }}
                   >
-                    <span>Stacked</span>
-                    {partsBadge && <span className="parts"> {r.data.combined.length} parts</span>}
+                    <RailIcon name="stacked" />
+                    <span className="tlabel">Stacked</span>
                     <span className="tkey" aria-hidden="true">
                       4
                     </span>
+                    {partsBadge && (
+                      <span className="tmeta">
+                        <span className="parts">{r.data.combined.length} parts</span>
+                      </span>
+                    )}
                   </button>
                 </>
               )}

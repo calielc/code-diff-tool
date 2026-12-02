@@ -103,7 +103,9 @@ test('the Summarised tab shows the saved page of sections, and the Diff tab does
 
 test('the rail shows Summarised, Linear and Stacked under Diff, as flavors of it', async () => {
   const { page, close } = await open()
-  const names = await page.locator('.reviewbody > .tabs > button').evaluateAll((els) => els.map((el) => (el.firstChild?.textContent ?? '').trim()))
+  const names = await page
+    .locator('.reviewbody > .tabs > button')
+    .evaluateAll((els) => els.map((el) => (el.querySelector('.tlabel')?.textContent ?? '').trim()))
   expect(names).toEqual(['Code changes', 'Diff', 'Summarised', 'Linear', 'Stacked', 'Issues', 'Acceptance criteria'])
   await page.getByTestId('flavor-mr').click()
   await expect(page.getByTestId('diff-tab')).toBeVisible()

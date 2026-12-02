@@ -734,6 +734,10 @@ export function DiffTab(props: {
             <span className="plus">+{add}</span> <span className="minus">−{del}</span>
           </span>
           <span className="count" title={`${entries.length} file(s)`}>
+            <svg viewBox="0 0 12 14" width="9" height="10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
+              <path d="M2 1h5l3 3v9H2z" />
+              <path d="M7 1v3h3" />
+            </svg>
             {entries.length}
           </span>
         </div>
@@ -1638,6 +1642,7 @@ function FileBody(props: {
           <span className={`filestatus ${file.status}`} data-testid="file-scope" title={entry.mrKey || stacked ? header : undefined}>
             {entry.mrKey || stacked ? STATUS_WORD[file.status] : header}
           </span>
+          {mr && mr.snapshot.info.state !== 'opened' && <span className="statechip">{STATE_CHIP[mr.snapshot.info.state] ?? mr.snapshot.info.state}</span>}
           <span className="grow" />
           {props.controls}
         </div>
@@ -1695,7 +1700,6 @@ function FileBody(props: {
           <span className="counts">
             <span className="plus">+{lv.add}</span> <span className="minus">−{lv.del}</span>
           </span>
-          {mr && mr.snapshot.info.state !== 'opened' && <span className="statechip">{STATE_CHIP[mr.snapshot.info.state] ?? mr.snapshot.info.state}</span>}
           {commit && <span className="statechip commitonly">commit {commit.slice(0, 7)} only</span>}
           <SyntaxNotice notice={hl.notice} />
         </div>

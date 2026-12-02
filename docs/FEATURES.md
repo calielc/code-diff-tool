@@ -159,6 +159,9 @@ The Summarised tab is a page of sections for a bug hunt. It shows the places whe
 
 **Everything else.** The last section is always "Everything else", and the app computes it from the real diffs. It holds every changed file that no section shows, and every changed line that no snippet picks. A change that a section already draws is never drawn again on the page. Changes that are only imports, comments or white space do not count, because the Code only level hides them. The AI tool does not list these files, and it may add one short sentence that names the categories that it left out.
 
+- **The order of the files.** The app sorts the files of this section by itself, with no AI run. The files that need a look come first. Then come the files that make the same change, group by group. The files that can be skipped come last. When the AI wrote no sentence for the section, the app writes one, for example "3 files repeat one change in 1 group. 2 files can be skipped: lock files, snapshots."
+  - A group is 3 or more files with the same changed lines, at most 12 lines each. The first file of a group is its sample. A file that nearly makes the same change, but not exactly, is not in the group and is kept among the files that need a look.
+  - A file can be skipped when the diff marks it as generated, when its name or folder says it is generated code, a lock file or a snapshot, when its first added lines say it is generated, when it is a rename with no change, or when every changed line is a version line. A file that is only partly left over always needs a look.
 - A file that is only partly left over shows only the lines that no section shows. Click a file to open its changes, and click "Open the file in the Linear view" for the whole file.
 - If the sections show every change, the section does not appear.
 - It has an Accept button and a thread, like any section.

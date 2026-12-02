@@ -4,6 +4,7 @@
 import type { LineObj } from './diff'
 import type { PendingComment } from './comments'
 import type { Thread } from './provider'
+import { triageOrder, triageRest, triageText, normalizedLines, type Triage } from './triage'
 
 /** The code that a section shows: a range of lines of one changed file. */
 export interface SnippetRef {
@@ -33,6 +34,8 @@ export interface Section {
   files?: SectionFile[]
   /** True for "Everything else". */
   leftover?: boolean
+  /** Only "Everything else" has this: which files to skip, which repeat one change, and which to look at. */
+  triage?: Triage
 }
 
 /** What the AI tool writes: only the changes that a reviewer must think about. The app adds "Everything else" itself. */
@@ -65,6 +68,8 @@ export interface FileFacts {
   rawOld: Set<number>
   /** The runs of changed lines of the Code only level, with the line numbers of each side. Every run is a change to read. */
   runs: Run[]
+  /** What the triage of "Everything else" needs. A fact that a test leaves out gives no triage for the file. */
+  triage?: { changed: string[]; status?: 'A' | 'M' | 'D' | 'R'; generated?: boolean }
 }
 
 /** A block of changed lines with no unchanged line inside, with the line numbers of each side. */
@@ -397,13 +402,19 @@ export function restOf(doc: SectionsDocument, facts: SectionFacts): RestEntry[] 
   return out
 }
 
-/** The page as the reader sees it: the written sections, then "Everything else" when something is left out. It is always last. */
-export function withRest(doc: SectionsDocument, rest: RestEntry[]): SectionsDocument {
+/**
+ * The page as the reader sees it: the written sections, then "Everything else" when something is left out. It is always last.
+ * With the facts, its files are in the order of the triage (the files to look at, the groups that repeat a change, the files to skip),
+ * it holds the triage, and its text says what can be skipped when the AI wrote none.
+ */
+export function withRest(doc: SectionsDocument, rest: RestEntry[], facts?: SectionFacts): SectionsDocument {
   if (rest.length === 0) return doc
-  const files = rest.map((e) => ({ mr: e.mr, path: e.path }))
+  const triage = facts ? triageRest(rest, facts.files) : undefined
+  const files = triage ? triageOrder(triage) : rest.map((e) => ({ mr: e.mr, path: e.path }))
+  const text = doc.restText ?? (triage ? triageText(triage) : '')
   return {
     ...doc,
-    sections: [...doc.sections, { id: REST_ID, title: REST_TITLE, text: doc.restText ?? '', snippets: [], files, leftover: true }]
+    sections: [...doc.sections, { id: REST_ID, title: REST_TITLE, text, snippets: [], files, leftover: true, ...(triage ? { triage } : {}) }]
   }
 }
 
@@ -479,6 +490,8 @@ export function sectionFactsOf(
     snapshot: { info: { diffRefs: { head: string } } }
     files: {
       path: string
+      status?: 'A' | 'M' | 'D' | 'R'
+      generated?: boolean
       levels: { raw: { hunks: LineObj[][] }; strict: { hunks: LineObj[][] } }
     }[]
   }[]
@@ -512,7 +525,17 @@ export function sectionFactsOf(
       files.set(fileKey(m.key, f.path), {
         rawNew: new Set(raw.filter((l) => l.n !== null).map((l) => l.n as number)),
         rawOld: new Set(raw.filter((l) => l.t === '-' && l.o !== null).map((l) => l.o as number)),
-        runs
+        runs,
+        triage: {
+          changed: normalizedLines(
+            f.levels.strict.hunks
+              .flat()
+              .filter((l) => l.t !== ' ')
+              .map((l) => ({ sign: l.t as '+' | '-', text: l.x }))
+          ),
+          status: f.status,
+          generated: f.generated
+        }
       })
     }
   }

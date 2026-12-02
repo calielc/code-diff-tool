@@ -79,7 +79,7 @@ export function AiPanel(): React.JSX.Element | null {
 
   return (
     <div className="aipanel">
-      <button className="pill" data-testid="ai-pill" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <button className={`pill ${gathering ? 'quiet' : ''}`} data-testid="ai-pill" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         {(run?.state === 'running' || gathering) && <span className="spin">◐ </span>}
         <span className="pilltext">
           {!gathering && !run && words === 'ready' ? '✦ ' : ''}

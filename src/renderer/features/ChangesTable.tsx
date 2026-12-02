@@ -503,6 +503,7 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
         <span className="grow" />
         <div className="mrtools">
           {props.toolbar}
+          <span className="toollabel">State</span>
           <div className="seg toggles" role="group" aria-label="Show change requests by state">
             {(['draft', 'opened', 'merged', 'closed'] as MrStateKey[]).map((k) => (
               <button
@@ -516,6 +517,7 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
               </button>
             ))}
           </div>
+          <span className="toollabel">Approval</span>
           <div className="seg toggles" role="group" aria-label="Show change requests by approval">
             {(
               [
@@ -534,6 +536,7 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
               </button>
             ))}
           </div>
+          <span className="toollabel">Group by</span>
           <div className="seg" role="group" aria-label="Group the list" data-testid="group-mode">
             {GROUP_MODES.map(([mode, label]) => (
               <button

@@ -63,6 +63,8 @@ async function start(
   if (opts.noPrefetch) vars['CODEDIFF_NO_PREFETCH'] = '1'
   app = await electron.launch({ args: [main], env: vars as Record<string, string> })
   const page = await app.firstWindow()
+  // The lists drop columns in a narrow window, and these tests read every column, so the window is wide.
+  await page.setViewportSize({ width: 1600, height: 900 })
   // A fake clock lets a test move the 60 second poll without waiting. Time still runs on its own after the install.
   if (opts.clock) await page.clock.install()
   // With no token or no root the Prerequisites screen shows first.
@@ -708,19 +710,62 @@ test('New review is off while the Prerequisites are not ready', async () => {
   await expect(page.getByTestId('new-review')).toBeDisabled()
 })
 
-test.describe('the New review bar at the foot of the home page', () => {
-  const boxOf = async (page: Page, testId: string): Promise<{ y: number; height: number }> => {
-    const box = await page.getByTestId(testId).boundingBox()
-    expect(box, testId).not.toBeNull()
-    return box!
-  }
-  const windowHeight = (page: Page): Promise<number> => page.evaluate(() => window.innerHeight)
-  const lastRowBottom = async (page: Page): Promise<number> => {
-    const box = await rows(page).last().boundingBox()
-    return box!.y + box!.height
-  }
+test('the list tabs show how many open and draft changes they hold once they were read', async () => {
+  // Arrange
+  const { page } = await start(baseFixture())
 
-  test('is one button at the foot of each of the three tabs, and the tab bar has none', async () => {
+  // Act
+  await openTab(page, 'assigned')
+
+  // Assert: the pills count the changes of a state, and the tab counts the open and the draft ones
+  const open = Number((await pill(page, 'Open').textContent())?.replace(/\D/g, ''))
+  const draft = Number((await pill(page, 'Draft').textContent())?.replace(/\D/g, ''))
+  await expect(page.getByTestId('home-count-assigned')).toHaveText(String(open + draft))
+})
+
+test.describe('a narrow window', () => {
+  test('drops the least needed columns of the lists, and brings them back in a wide window', async () => {
+    // Arrange
+    const { page } = await start(baseFixture())
+    await openTab(page, 'assigned')
+    const visible = async (key: string): Promise<boolean> => (await cellAt(rows(page).first(), key).boundingBox())?.width !== 0
+    const width = async (key: string): Promise<number> => (await cellAt(rows(page).first(), key).boundingBox())?.width ?? 0
+
+    // Assert: wide, every column shows
+    expect(await width('Created')).toBeGreaterThan(0)
+    expect(await width('Reviewers')).toBeGreaterThan(0)
+
+    // Act
+    await page.setViewportSize({ width: 1100, height: 900 })
+
+    // Assert: the dates, the stack and the reviewers go, the title and your review stay
+    await expect.poll(() => width('Created')).toBe(0)
+    expect(await width('Merged')).toBe(0)
+    expect(await width('Stack')).toBe(0)
+    expect(await width('Reviewers')).toBe(0)
+    expect(await width('Title')).toBeGreaterThan(0)
+    expect(await width('Your review')).toBeGreaterThan(0)
+    expect(await width('Pipeline')).toBeGreaterThan(0)
+    expect(await visible('Title')).toBe(true)
+
+    // Assert: the list fits the window, with no sideways scroll
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
+    expect(
+      await page.evaluate(
+        () => Math.max(...[...document.querySelectorAll('table.adaptive')].map((t) => t.scrollWidth - (t.parentElement?.clientWidth ?? 0))) <= 1
+      )
+    ).toBe(true)
+
+    // Act
+    await page.setViewportSize({ width: 1600, height: 900 })
+
+    // Assert
+    await expect.poll(() => width('Created')).toBeGreaterThan(0)
+  })
+})
+
+test.describe('the Start review button', () => {
+  test('is one button on each of the three tabs, in the tab bar while nothing is picked', async () => {
     // Arrange
     const { page } = await start(baseFixture())
 
@@ -728,26 +773,33 @@ test.describe('the New review bar at the foot of the home page', () => {
     for (const tab of ['reviews', 'assigned', 'reviewer'] as const) {
       await page.getByTestId(`home-tab-${tab}`).click()
       await expect(page.getByTestId('new-review')).toHaveCount(1)
-      await expect(page.locator('.tabbar').getByTestId('new-review')).toHaveCount(0)
-      await expect(page.locator('.newbar').getByTestId('new-review')).toBeVisible()
+      await expect(page.locator('.tabbar').getByTestId('new-review')).toBeVisible()
+      await expect(page.getByTestId('selection-bar')).toHaveCount(0)
     }
   })
 
-  test('sits right under a short list, and under the rows', async () => {
+  test('moves into the selection bar while changes are picked, and goes back to the tab bar on Clear', async () => {
     // Arrange
-    const { page } = await start(baseFixture(SEED.slice(0, 2)))
+    const { page } = await start(baseFixture())
+    await openTab(page, 'assigned')
 
     // Act
-    await openTab(page, 'assigned')
-    await expect(rows(page)).toHaveCount(2)
+    await page.getByRole('checkbox', { name: 'Select Aspen' }).check()
 
-    // Assert: the bar is below the last row, and the window is taller than the page, so the bar does not touch the bottom of the window
-    const bar = await boxOf(page, 'new-review')
-    expect(bar.y).toBeGreaterThanOrEqual(await lastRowBottom(page))
-    expect(bar.y + bar.height).toBeLessThan((await windowHeight(page)) - 40)
+    // Assert: the button is in the bar at the foot, once, with the count
+    await expect(page.getByTestId('selection-bar')).toContainText('1 change selected')
+    await expect(page.getByTestId('selection-bar').getByTestId('new-review')).toHaveText('Start review (1)')
+    await expect(page.locator('.tabbar').getByTestId('new-review')).toHaveCount(0)
+
+    // Act
+    await page.getByTestId('clear-picks').click()
+
+    // Assert
+    await expect(page.getByTestId('selection-bar')).toHaveCount(0)
+    await expect(page.locator('.tabbar').getByTestId('new-review')).toHaveText('Start review')
   })
 
-  test('sticks to the bottom of the window when the list is long, also after a scroll, and never covers a row', async () => {
+  test('stays inside the window at the foot, also after a scroll of a long list', async () => {
     // Arrange: 40 open changes are taller than the window
     const long: SeedChange[] = Array.from({ length: 40 }, (_, n) => ({
       provider: 'gitlab' as const,
@@ -760,23 +812,18 @@ test.describe('the New review bar at the foot of the home page', () => {
       assigned: true
     }))
     const { page } = await start(changesFixture(long))
-
-    // Act
     await openTab(page, 'assigned')
     await expect(rows(page)).toHaveCount(40)
-    const height = await windowHeight(page)
+    await page.getByRole('checkbox', { name: 'Select Long 0' }).check()
+    const height = await page.evaluate(() => window.innerHeight)
 
-    // Assert: before a scroll the bar is inside the window, at its bottom edge
-    let bar = await boxOf(page, 'new-review')
-    expect(bar.y + bar.height).toBeLessThanOrEqual(height)
-    expect(bar.y + bar.height).toBeGreaterThan(height - 80)
-
-    // Assert: after a scroll to the end it is still there, and the last row ends above it
+    // Act
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-    bar = await boxOf(page, 'new-review')
-    expect(bar.y + bar.height).toBeLessThanOrEqual(height)
-    expect(bar.y + bar.height).toBeGreaterThan(height - 80)
-    expect(await lastRowBottom(page)).toBeLessThanOrEqual(bar.y)
+
+    // Assert
+    const box = (await page.getByTestId('selection-bar').boundingBox())!
+    expect(box.y + box.height).toBeLessThanOrEqual(height)
+    expect(box.y + box.height).toBeGreaterThan(height - 60)
   })
 })
 
@@ -2501,7 +2548,7 @@ test.describe('the shared table of the MR list', () => {
       await expect(cellAt(row(page, title), 'Stack')).toHaveText('–')
       await expect(cellAt(row(page, title), 'Pipeline')).toHaveText('–')
       await expect(cellAt(row(page, title), 'Your review')).toContainText('Not reviewed by you yet')
-      await expect(cellAt(row(page, title), 'Comments')).toContainText('No threads')
+      await expect(cellAt(row(page, title), 'Comments')).toContainText('–')
       await expect(cellAt(row(page, title), 'Created')).toHaveText(RELATIVE_TEXT)
       await expect(cellAt(row(page, title), 'Merged')).toHaveText('–')
       await expect(cellAt(row(page, title), 'Title')).toContainText(/feat-\d+ → main/)
@@ -3309,38 +3356,47 @@ test.describe('actions on the home rows', () => {
       // Act and Assert
       for (const t of ['Camphor', 'Deodar', 'Gum', 'Hickory']) {
         await expect(review(page, t), t).toContainText('You are the author')
-        expect(await buttonsOf(review(page, t)), t).toEqual([])
+        expect(
+          (await buttonsOf(review(page, t))).filter((b) => !/^Mark as/.test(b)),
+          t
+        ).toEqual([])
       }
       await expect(page.getByTestId(`submit-${glUrl(903)}`)).toHaveCount(0)
       await expect(page.getByTestId(`submit-${ghUrl(913)}`)).toHaveCount(0)
     })
 
-    test('Mark as draft and Mark as ready are in the State cell of the own open changes only, with the same titles as in the review table', async () => {
+    test('Mark as draft and Mark as ready are in the Your review cell of the own open changes only, with the same titles as in the review table', async () => {
       // Arrange
       const { page } = await startActions()
 
       // Act and Assert
-      expect(await buttonsOf(state(page, 'Camphor'))).toEqual(['Mark as draft'])
-      expect(await buttonsOf(state(page, 'Gum'))).toEqual(['Mark as draft'])
-      expect(await buttonsOf(state(page, 'Deodar'))).toEqual(['Mark as ready'])
-      expect(await buttonsOf(state(page, 'Hickory'))).toEqual(['Mark as ready'])
-      await expect(state(page, 'Camphor').getByRole('button', { name: 'Mark as draft' })).toHaveAttribute('title', 'Adds Draft: to the title')
-      await expect(state(page, 'Deodar').getByRole('button', { name: 'Mark as ready' })).toHaveAttribute('title', 'Removes the Draft prefix from the title')
-      await expect(state(page, 'Camphor').getByTestId('icon-mark-draft')).toHaveCount(1)
-      await expect(state(page, 'Deodar').getByTestId('icon-mark-ready')).toHaveCount(1)
-      for (const t of ['Acacia', 'Banyan', 'Ebony', 'Fig', 'Iroko', 'Juniperus', 'Kapok', 'Larch']) expect(await buttonsOf(state(page, t)), t).toEqual([])
+      expect(await buttonsOf(review(page, 'Camphor'))).toEqual(['Mark as draft'])
+      expect(await buttonsOf(review(page, 'Gum'))).toEqual(['Mark as draft'])
+      expect(await buttonsOf(review(page, 'Deodar'))).toEqual(['Mark as ready'])
+      expect(await buttonsOf(review(page, 'Hickory'))).toEqual(['Mark as ready'])
+      await expect(review(page, 'Camphor').getByRole('button', { name: 'Mark as draft' })).toHaveAttribute('title', 'Adds Draft: to the title')
+      await expect(review(page, 'Deodar').getByRole('button', { name: 'Mark as ready' })).toHaveAttribute('title', 'Removes the Draft prefix from the title')
+      await expect(review(page, 'Camphor').getByTestId('icon-mark-draft')).toHaveCount(1)
+      await expect(review(page, 'Deodar').getByTestId('icon-mark-ready')).toHaveCount(1)
+      for (const t of ['Acacia', 'Banyan', 'Ebony', 'Fig', 'Iroko', 'Juniperus', 'Kapok', 'Larch']) {
+        expect(
+          (await buttonsOf(review(page, t))).filter((b) => /^Mark as/.test(b)),
+          t
+        ).toEqual([])
+      }
+      for (const t of ['Camphor', 'Deodar', 'Gum', 'Hickory']) expect(await buttonsOf(state(page, t)), t).toEqual([])
       await expect(page.getByRole('button', { name: /^Mark as (ready|draft)$/ })).toHaveCount(4)
     })
 
-    test('a merged row has no button, and a closed row has no Your review button and only Reopen in the State cell, for its author', async () => {
+    test('a merged row has no button, and a closed row has only Reopen in the Your review cell, for its author', async () => {
       // Arrange
       const seed = ACTION_SEED.map((c) => (c.iid === 905 || c.iid === 906 ? { ...c, author: 'me' } : c))
       const { page } = await startActions(seed)
 
       // Act and Assert
-      for (const t of ['Iroko', 'Juniperus']) expect(await buttonsOf(review(page, t)), t).toEqual([])
-      expect(await buttonsOf(state(page, 'Iroko'))).toEqual([])
-      expect(await buttonsOf(state(page, 'Juniperus'))).toEqual(['Reopen'])
+      expect(await buttonsOf(review(page, 'Iroko'))).toEqual([])
+      expect(await buttonsOf(review(page, 'Juniperus'))).toEqual(['Reopen'])
+      expect(await buttonsOf(state(page, 'Juniperus'))).toEqual([])
       await expect(row(page, 'Iroko').locator('.statepill')).toHaveText('Merged')
       await expect(row(page, 'Juniperus').locator('.statepill')).toHaveText('Closed')
     })
@@ -3356,7 +3412,7 @@ test.describe('actions on the home rows', () => {
       for (const t of ['Acacia', 'Camphor']) {
         await expect(review(page, t)).toHaveText('…')
         expect(await buttonsOf(review(page, t)), t).toEqual([])
-        expect(await buttonsOf(state(page, t)), t).toEqual([])
+        expect(await buttonsOf(review(page, t)), t).toEqual([])
       }
       await expect(page.getByTestId(`submit-${glUrl(901)}`)).toHaveCount(0)
       await expect(row(page, 'Banyan')).toContainText('Approved by you', WAIT)
@@ -3373,7 +3429,7 @@ test.describe('actions on the home rows', () => {
       for (const t of ['Acacia', 'Camphor']) {
         await expect(review(page, t)).toHaveText('–')
         expect(await buttonsOf(review(page, t)), t).toEqual([])
-        expect(await buttonsOf(state(page, t)), t).toEqual([])
+        expect(await buttonsOf(review(page, t)), t).toEqual([])
       }
       await expect(page.getByTestId(`submit-${glUrl(901)}`)).toHaveCount(0)
       await expect(page.getByTestId('mine-error')).toHaveCount(0)
@@ -3490,14 +3546,14 @@ test.describe('actions on the home rows', () => {
       const { page, forge: f } = await startActions(patch(903, { writeSleepMs: 1_200 }))
 
       // Act
-      await state(page, 'Camphor').getByRole('button', { name: 'Mark as draft' }).click()
+      await review(page, 'Camphor').getByRole('button', { name: 'Mark as draft' }).click()
 
       // Assert
-      await expect(state(page, 'Camphor')).toContainText('Marking as draft…')
+      await expect(review(page, 'Camphor')).toContainText('Marking as draft…')
       await expect.poll(() => writeCalls(f), WAIT).toEqual([{ method: 'PUT', endpoint: glEp(903), body: { title: 'Draft: Camphor' } }])
       await expect(state(page, 'Camphor').locator('.statepill')).toHaveText('Draft', WAIT)
-      await expect(state(page, 'Camphor')).not.toContainText('Marking as draft…')
-      expect(await buttonsOf(state(page, 'Camphor'))).toEqual(['Mark as ready'])
+      await expect(review(page, 'Camphor')).not.toContainText('Marking as draft…')
+      expect(await buttonsOf(review(page, 'Camphor'))).toEqual(['Mark as ready'])
       await expect(cellAt(row(page, 'Camphor'), 'Title')).toContainText('Camphor')
       expect(writeCalls(f)).toHaveLength(1)
     })
@@ -3507,13 +3563,13 @@ test.describe('actions on the home rows', () => {
       const { page, forge: f } = await startActions(patch(904, { writeSleepMs: 1_200 }))
 
       // Act
-      await state(page, 'Deodar').getByRole('button', { name: 'Mark as ready' }).click()
+      await review(page, 'Deodar').getByRole('button', { name: 'Mark as ready' }).click()
 
       // Assert
-      await expect(state(page, 'Deodar')).toContainText('Marking as ready…')
+      await expect(review(page, 'Deodar')).toContainText('Marking as ready…')
       await expect.poll(() => writeCalls(f), WAIT).toEqual([{ method: 'PUT', endpoint: glEp(904), body: { title: 'Deodar' } }])
       await expect(state(page, 'Deodar').locator('.statepill')).toHaveText('Open', WAIT)
-      expect(await buttonsOf(state(page, 'Deodar'))).toEqual(['Mark as draft'])
+      expect(await buttonsOf(review(page, 'Deodar'))).toEqual(['Mark as draft'])
       await expect(cellAt(row(page, 'Deodar'), 'Title')).not.toContainText('Draft:')
     })
 
@@ -3522,9 +3578,9 @@ test.describe('actions on the home rows', () => {
       const { page, forge: f } = await startActions()
 
       // Act
-      await state(page, 'Gum').getByRole('button', { name: 'Mark as draft' }).click()
+      await review(page, 'Gum').getByRole('button', { name: 'Mark as draft' }).click()
       await expect(state(page, 'Gum').locator('.statepill')).toHaveText('Draft', WAIT)
-      await state(page, 'Hickory').getByRole('button', { name: 'Mark as ready' }).click()
+      await review(page, 'Hickory').getByRole('button', { name: 'Mark as ready' }).click()
       await expect(state(page, 'Hickory').locator('.statepill')).toHaveText('Open', WAIT)
 
       // Assert
@@ -3538,8 +3594,8 @@ test.describe('actions on the home rows', () => {
       expect(sent[0].query).toContain('convertPullRequestToDraft')
       expect(sent[1]).toMatchObject({ endpoint: 'graphql', id: `PR_${GH}#914` })
       expect(sent[1].query).toContain('markPullRequestReadyForReview')
-      expect(await buttonsOf(state(page, 'Gum'))).toEqual(['Mark as ready'])
-      expect(await buttonsOf(state(page, 'Hickory'))).toEqual(['Mark as draft'])
+      expect(await buttonsOf(review(page, 'Gum'))).toEqual(['Mark as ready'])
+      expect(await buttonsOf(review(page, 'Hickory'))).toEqual(['Mark as draft'])
     })
 
     test('a closed change of someone else has no Reopen button', async () => {
@@ -3547,7 +3603,7 @@ test.describe('actions on the home rows', () => {
       const { page } = await startActions()
 
       // Assert
-      expect(await buttonsOf(state(page, 'Juniperus'))).toEqual([])
+      expect(await buttonsOf(review(page, 'Juniperus'))).toEqual([])
     })
 
     test('Reopen on an own closed GitLab change says Reopening…, sends state_event reopen and then the row is open', async () => {
@@ -3555,13 +3611,13 @@ test.describe('actions on the home rows', () => {
       const { page, forge: f } = await startActions(patch(906, { author: 'me', writeSleepMs: 1_200 }))
 
       // Act
-      await state(page, 'Juniperus').getByRole('button', { name: 'Reopen' }).click()
+      await review(page, 'Juniperus').getByRole('button', { name: 'Reopen' }).click()
 
       // Assert
-      await expect(state(page, 'Juniperus')).toContainText('Reopening…')
+      await expect(review(page, 'Juniperus')).toContainText('Reopening…')
       await expect.poll(() => writeCalls(f), WAIT).toEqual([{ method: 'PUT', endpoint: glEp(906), body: { state_event: 'reopen' } }])
       await expect(state(page, 'Juniperus').locator('.statepill')).toHaveText('Open', WAIT)
-      expect(await buttonsOf(state(page, 'Juniperus'))).toEqual(['Mark as draft'])
+      expect(await buttonsOf(review(page, 'Juniperus'))).toEqual(['Mark as draft'])
     })
 
     test('Reopen on an own closed GitHub pull request sends the GraphQL mutation reopenPullRequest', async () => {
@@ -3573,7 +3629,7 @@ test.describe('actions on the home rows', () => {
       const { page, forge: f } = await startActions(seed)
 
       // Act
-      await state(page, 'Ironwood').getByRole('button', { name: 'Reopen' }).click()
+      await review(page, 'Ironwood').getByRole('button', { name: 'Reopen' }).click()
       await expect(state(page, 'Ironwood').locator('.statepill')).toHaveText('Open', WAIT)
 
       // Assert
@@ -3594,7 +3650,7 @@ test.describe('actions on the home rows', () => {
       await expect(group(page, 'Draft')).toContainText('2')
 
       // Act
-      await state(page, 'Camphor').getByRole('button', { name: 'Mark as draft' }).click()
+      await review(page, 'Camphor').getByRole('button', { name: 'Mark as draft' }).click()
 
       // Assert
       await expect.poll(() => mineCalls(f), WAIT).toBeGreaterThan(listCalls)
@@ -3639,18 +3695,18 @@ test.describe('actions on the home rows', () => {
       expect(await usersIn(cellAt(row(page, 'Banyan'), 'Approved by'))).toEqual(['me'])
     })
 
-    test('a Mark as draft that fails shows the error in the State cell and not in the Your review cell, and gives the button back', async () => {
+    test('a Mark as draft that fails shows the error in the Your review cell and not in the State cell, and gives the button back', async () => {
       // Arrange
       const { page } = await startActions(patch(903, { writeFail: 'HTTP 500 boom' }))
 
       // Act
-      await state(page, 'Camphor').getByRole('button', { name: 'Mark as draft' }).click()
+      await review(page, 'Camphor').getByRole('button', { name: 'Mark as draft' }).click()
 
       // Assert
-      await expect(state(page, 'Camphor')).toContainText('HTTP 500', WAIT)
-      await expect(state(page, 'Camphor').getByRole('button', { name: 'Mark as draft' })).toBeVisible()
-      await expect(state(page, 'Camphor')).not.toContainText('Marking as draft…')
-      await expect(review(page, 'Camphor')).not.toContainText('HTTP 500')
+      await expect(review(page, 'Camphor')).toContainText('HTTP 500', WAIT)
+      await expect(review(page, 'Camphor').getByRole('button', { name: 'Mark as draft' })).toBeVisible()
+      await expect(review(page, 'Camphor')).not.toContainText('Marking as draft…')
+      await expect(state(page, 'Camphor')).not.toContainText('HTTP 500')
       await expect(state(page, 'Camphor').locator('.statepill')).toHaveText('Open')
     })
 
@@ -3911,7 +3967,7 @@ test.describe('actions on the home rows', () => {
       await expect(review(page, 'Acacia')).toContainText('✓ Approved by you', WAIT)
       await approveBtn(page, 'Ebony').click()
       await expect(review(page, 'Ebony')).toContainText('✓ Approved by you', WAIT)
-      await state(page, 'Camphor').getByRole('button', { name: 'Mark as draft' }).click()
+      await review(page, 'Camphor').getByRole('button', { name: 'Mark as draft' }).click()
       await expect(state(page, 'Camphor').locator('.statepill')).toHaveText('Draft', WAIT)
 
       // Assert

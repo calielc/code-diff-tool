@@ -17,6 +17,9 @@ export function setJiraAccessProvider(fn: () => JiraAccess | null): void {
   setSummaryJiraAccess(fn) // attachment downloads use the same access
 }
 
+/** The site of the saved Jira access, or null when none is saved. The Reviews tab uses it for the links to the issues. */
+export const jiraSiteOf = (): string | null => accessProvider()?.site ?? null
+
 /** The part of an issue the window shows. The comments and attachments stay in the main process. */
 export const toRow = (t: IssueData): IssueRow => ({
   source: t.source,

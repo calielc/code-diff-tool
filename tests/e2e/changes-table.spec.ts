@@ -749,24 +749,28 @@ test.describe('Mark as ready and Mark as draft', () => {
   const PUT26 = `PUT ${EP(X, 26)}`
   const puts = (): { endpoint: string; body: unknown }[] => forge!.bodies.filter((b) => b.method === 'PUT')
 
-  test('are in the State cell of the viewer’s own open MRs, with their icons, and nowhere else', async () => {
+  test('are in the Your review cell of the viewer’s own open MRs, with their icons, and nowhere else', async () => {
     // Arrange
     const { app, page } = await launch()
 
     // Act
     const state = async (iid: number): Promise<string[]> =>
       await page
-        .getByTestId(`state-${keyOf(iid)}`)
+        .getByTestId(`yourreview-${keyOf(iid)}`)
         .getByRole('button')
         .allTextContents()
+        .then((names) => names.filter((n) => /^Mark as/.test(n)))
 
     // Assert
     expect(await state(25)).toEqual(['Mark as draft'])
     expect(await state(26)).toEqual(['Mark as ready'])
-    await expect(page.getByTestId(`state-${keyOf(25)}`).getByTestId('icon-mark-draft')).toHaveCount(1)
-    await expect(page.getByTestId(`state-${keyOf(26)}`).getByTestId('icon-mark-ready')).toHaveCount(1)
-    await expect(page.getByTestId(`state-${keyOf(25)}`).getByRole('button', { name: 'Mark as draft' })).toHaveAttribute('title', 'Adds Draft: to the title')
-    await expect(page.getByTestId(`state-${keyOf(26)}`).getByRole('button', { name: 'Mark as ready' })).toHaveAttribute(
+    await expect(page.getByTestId(`yourreview-${keyOf(25)}`).getByTestId('icon-mark-draft')).toHaveCount(1)
+    await expect(page.getByTestId(`yourreview-${keyOf(26)}`).getByTestId('icon-mark-ready')).toHaveCount(1)
+    await expect(page.getByTestId(`yourreview-${keyOf(25)}`).getByRole('button', { name: 'Mark as draft' })).toHaveAttribute(
+      'title',
+      'Adds Draft: to the title'
+    )
+    await expect(page.getByTestId(`yourreview-${keyOf(26)}`).getByRole('button', { name: 'Mark as ready' })).toHaveAttribute(
       'title',
       'Removes the Draft prefix from the title'
     )
@@ -777,36 +781,35 @@ test.describe('Mark as ready and Mark as draft', () => {
     await app.close()
   })
 
-  test('are not in the Your review cell, which keeps its status text', async () => {
+  test('are not in the State cell, which keeps its pill', async () => {
     // Arrange
     const { app, page } = await launch()
 
     // Act
-    const mine = await cell(page, 25, 'Your review')
-    const draft = await cell(page, 26, 'Your review')
+    const mine = await cell(page, 25, 'State')
+    const draft = await cell(page, 26, 'State')
 
     // Assert
-    await expect(mine).toContainText('You are the author')
-    await expect(draft).toContainText('You are the author')
     await expect(mine.getByRole('button')).toHaveCount(0)
     await expect(draft.getByRole('button')).toHaveCount(0)
-    await expect(mine.getByTestId('icon-mark-draft')).toHaveCount(0)
-    await expect(draft.getByTestId('icon-mark-ready')).toHaveCount(0)
+    await expect(mine.locator('.statepill')).toHaveText('Open')
+    await expect(draft.locator('.statepill')).toHaveText('Draft')
+    await expect(await cell(page, 25, 'Your review')).toContainText('You are the author')
     await app.close()
   })
 
-  test('Mark as draft sends the title with the Draft prefix, and the State cell says Marking as draft… meanwhile', async () => {
+  test('Mark as draft sends the title with the Draft prefix, and the Your review cell says Marking as draft… meanwhile', async () => {
     // Arrange
     const { app, page } = await launch({ [PUT25]: { empty: true, sleepMs: 1500 } })
 
     // Act
     await page
-      .getByTestId(`state-${keyOf(25)}`)
+      .getByTestId(`yourreview-${keyOf(25)}`)
       .getByRole('button', { name: 'Mark as draft' })
       .click()
 
     // Assert
-    await expect(page.getByTestId(`state-${keyOf(25)}`)).toContainText('Marking as draft…')
+    await expect(page.getByTestId(`yourreview-${keyOf(25)}`)).toContainText('Marking as draft…')
     await expect
       .poll(
         () =>
@@ -820,18 +823,18 @@ test.describe('Mark as ready and Mark as draft', () => {
     await app.close()
   })
 
-  test('Mark as ready sends the title without the Draft prefix, and the State cell says Marking as ready… meanwhile', async () => {
+  test('Mark as ready sends the title without the Draft prefix, and the Your review cell says Marking as ready… meanwhile', async () => {
     // Arrange
     const { app, page } = await launch({ [PUT26]: { empty: true, sleepMs: 1500 } })
 
     // Act
     await page
-      .getByTestId(`state-${keyOf(26)}`)
+      .getByTestId(`yourreview-${keyOf(26)}`)
       .getByRole('button', { name: 'Mark as ready' })
       .click()
 
     // Assert
-    await expect(page.getByTestId(`state-${keyOf(26)}`)).toContainText('Marking as ready…')
+    await expect(page.getByTestId(`yourreview-${keyOf(26)}`)).toContainText('Marking as ready…')
     await expect
       .poll(
         () =>
@@ -845,21 +848,21 @@ test.describe('Mark as ready and Mark as draft', () => {
     await app.close()
   })
 
-  test('show the error in the State cell and give the button back when the forge refuses', async () => {
+  test('show the error in the Your review cell and give the button back when the forge refuses', async () => {
     // Arrange
     const { app, page } = await launch({ [PUT25]: { fail: 'HTTP 500 boom' } })
 
     // Act
     await page
-      .getByTestId(`state-${keyOf(25)}`)
+      .getByTestId(`yourreview-${keyOf(25)}`)
       .getByRole('button', { name: 'Mark as draft' })
       .click()
 
     // Assert
-    await expect(page.getByTestId(`state-${keyOf(25)}`)).toContainText('HTTP 500', WAIT)
-    await expect(page.getByTestId(`state-${keyOf(25)}`).getByRole('button', { name: 'Mark as draft' })).toBeVisible()
-    await expect(page.getByTestId(`state-${keyOf(25)}`)).not.toContainText('Marking as draft…')
-    await expect(await cell(page, 25, 'Your review')).not.toContainText('HTTP 500')
+    await expect(page.getByTestId(`yourreview-${keyOf(25)}`)).toContainText('HTTP 500', WAIT)
+    await expect(page.getByTestId(`yourreview-${keyOf(25)}`).getByRole('button', { name: 'Mark as draft' })).toBeVisible()
+    await expect(page.getByTestId(`yourreview-${keyOf(25)}`)).not.toContainText('Marking as draft…')
+    await expect(await cell(page, 25, 'State')).not.toContainText('HTTP 500')
     await app.close()
   })
 

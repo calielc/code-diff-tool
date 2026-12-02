@@ -90,6 +90,8 @@ export interface CodeDiffApi {
     list(): Promise<ReviewSummary[]>
     /** The status of one review summed over its changes, read from the forges. Null when nothing could be read. A read that is not forced may use a read of the last 30 seconds. */
     status(slug: string, force?: boolean): Promise<ReviewStatus | null>
+    /** Shows the folder of a local change of a review in the file manager. The window sends the number, and the main process finds the folder in review.json, so the page never holds a path. */
+    revealLocal(slug: string, iid: number): Promise<Result<true>>
     check(input: { urls: string; issues: string; slug: string; edit?: boolean }): Promise<Result<CheckResult>>
     create(input: {
       urls: string

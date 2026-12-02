@@ -181,6 +181,25 @@ export interface CheckResult {
 /** The key that matches a change of a home list with the changes of a review: `<host>/<project>!<iid>`, in lower case. */
 export const reviewMrKey = (r: { host: string; project: string; iid: number }): string => `${r.host}/${r.project}!${r.iid}`.toLowerCase()
 
+/** One change of a review, for the panel of the Reviews tab. A remote change has an address, and a local change has a folder that the window can show. */
+export interface ReviewChangeLink {
+  /** The text of the link, such as `team/api!104` or the branch of a local change. */
+  label: string
+  /** The address in the browser. Null for a local change. */
+  url: string | null
+  /** The number of a local change, which the window sends to show its folder. Null for a remote change. */
+  localIid: number | null
+  /** The tooltip text: the repository of a remote change, or the folder of a local one. */
+  tip: string
+}
+
+/** One issue of a review, for the panel of the Reviews tab. A spec file has no address. */
+export interface ReviewIssueLink {
+  key: string
+  url: string | null
+  file: boolean
+}
+
 export interface ReviewSummary {
   slug: string
   /** The ID of the review, or its folder name when review.json cannot be read. */
@@ -190,6 +209,10 @@ export interface ReviewSummary {
   /** The `reviewMrKey` of each change of the review. Empty when review.json cannot be read. */
   mrKeys: string[]
   issueCount: number | null
+  /** The changes of the review, remote ones first. Empty when review.json cannot be read. */
+  changeLinks: ReviewChangeLink[]
+  /** The issues of the review. A Jira key has an address when a Jira access is saved. */
+  issueLinks: ReviewIssueLink[]
   /** Modification time of review.json, ISO 8601. */
   modifiedAt: string
   openedAt: string | null

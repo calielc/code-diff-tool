@@ -15,7 +15,18 @@ import { newCommentId, type PendingComment } from '@shared/comments'
 import type { FileObject, LevelName, LineObj } from '@shared/diff'
 import type { DiffRefs } from '@shared/provider'
 import type { BuildResult } from '@shared/review'
-import { conversationThreads, draftAtLine, fileThreads, isFileDraft, positionMatchesLine, threadCounts, threadOnFile, threadsAtLine } from '@shared/threads'
+import {
+  commentKindOf,
+  conversationThreads,
+  draftAtLine,
+  fileThreads,
+  isFileDraft,
+  positionMatchesLine,
+  threadCounts,
+  threadOnFile,
+  threadsAtLine,
+  type CommentKind
+} from '@shared/threads'
 import { clampTreeWidth, nextTreeWidth, parseStoredTreeWidth, treeWidthFromPointer } from '@shared/tree-width'
 import { parseBool, parseChoice, parseChoices, parseText } from '@shared/view-prefs'
 import { api } from '../api'
@@ -217,16 +228,22 @@ const nameTip = (n: TreeNode): string => (n.tip && n.tip !== n.name ? `${n.name}
 const filesOf = (n: TreeNode): Entry[] => (n.entry ? [n.entry] : n.children.flatMap(filesOf))
 
 /** `visible` tells which MRs the toggles of the Code changes tab show. `mode` is `summarised` for the Summarised tab, which always shows the page of sections. */
-export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: string) => boolean }): React.JSX.Element {
+export function DiffTab(props: {
+  mode: 'summarised' | 'diff'
+  visible?: (mrKey: string) => boolean
+  /** The flavor of the Diff tab, Linear or Stacked. The rail of the review picks it. */
+  view?: 'mr' | 'combined'
+  onView?: (v: 'mr' | 'combined') => void
+}): React.JSX.Element {
   const r = useReview()
   const result = r.data
-  const hasCombined = result.combined.length > 0
   // The view, the filters and the layout are kept in the settings file. The ones of a review belong to that review, and the noise level and the layout are the same for every review.
   const scope = reviewScope(r.slug)
   const key = (name: string): string => `${props.mode}.${name}`
-  const [view, setView] = usePref<ViewName>(scope, key('view'), (v) =>
-    props.mode === 'summarised' ? 'summarised' : v === 'combined' && hasCombined ? 'combined' : 'mr'
-  )
+  const view: ViewName = props.mode === 'summarised' ? 'summarised' : (props.view ?? 'mr')
+  const setView = (v: ViewName): void => {
+    if (v !== 'summarised') props.onView?.(v)
+  }
   const [level, setLevel] = usePref<LevelName>(GLOBAL, 'noise', (v) => parseChoice(v, ['raw', 'basic', 'strict'], 'strict'))
   const [filter, setFilter] = usePref(scope, key('filter'), (v) => parseText(v, ''))
   const [selected, setSelected] = useState<string | null>(null)
@@ -258,8 +275,15 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
   )
   const [hideViewed, setHideViewed] = usePref(scope, key('hideViewed'), (v) => parseBool(v, false))
   const [onlyComments, setOnlyComments] = usePref(scope, key('onlyComments'), (v) => parseBool(v, false))
+  // The filters of the file panel fold into one area. The choice is the same for every review.
+  const [filtersOpen, setFiltersOpen] = usePref(GLOBAL, 'filtersOpen', (v) => parseBool(v, true))
   // The Comments filter: files with open threads, files with resolved threads, both, or none (no filter)
-  const [commentFilter, setCommentFilter] = usePref(scope, key('commentFilter'), (v) => new Set(parseChoices(v, ['open', 'resolved'] as const)), toList)
+  const [commentFilter, setCommentFilter] = usePref(
+    scope,
+    key('commentFilter'),
+    (v) => new Set(parseChoices(v, ['open', 'resolved', 'notes'] as const)),
+    toList
+  )
   // The commit chosen in the open file. It belongs to that file only.
   const [commitSel, setCommitSel] = useState<{ id: string; sha: string } | null>(null)
   const layoutRef = useRef<HTMLDivElement>(null)
@@ -343,7 +367,8 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
     return { open: c.open, resolved: c.total - c.open }
   }
   const matchesComments = (e: Entry): boolean => {
-    if (commentFilter.size === 0) return true
+    // A note lives on the change and never on a file, so only the thread buttons choose files.
+    if (!commentFilter.has('open') && !commentFilter.has('resolved')) return true
     const t = threadsOf(e)
     return (commentFilter.has('open') && t.open > 0) || (commentFilter.has('resolved') && t.resolved > 0)
   }
@@ -367,16 +392,22 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
       threads: conversationThreads(m.snapshot.threads),
       mrOpen: m.snapshot.info.state === 'opened'
     }))
-  const conversationThreadList = conversation.flatMap((i) => i.threads).filter((t) => t.resolvable)
+  const conversationAll = conversation.flatMap((i) => i.threads)
+  const conversationThreadList = conversationAll.filter((t) => t.resolvable)
   const threadTotals = shown.reduce(
     (t, e) => {
       const x = threadsOf(e)
-      return { open: t.open + x.open, resolved: t.resolved + x.resolved }
+      return { open: t.open + x.open, resolved: t.resolved + x.resolved, notes: t.notes }
     },
-    { open: conversationThreadList.filter((t) => !t.resolved).length, resolved: conversationThreadList.filter((t) => t.resolved).length }
+    {
+      open: conversationThreadList.filter((t) => !t.resolved).length,
+      resolved: conversationThreadList.filter((t) => t.resolved).length,
+      notes: conversationAll.filter((t) => !t.resolvable).length
+    }
   )
   const statusCount = (st: 'A' | 'M' | 'D'): number => shown.filter((e) => statusOf(e) === st).length
   // The counts of the Show buttons come from the shown files too.
+  const activeFilters = statuses.size + kinds.size + commentFilter.size + (hideViewed ? 1 : 0) + (onlyComments ? 1 : 0) + (filter.trim() ? 1 : 0)
   const filtersOn = statuses.size > 0 || kinds.size > 0 || commentFilter.size > 0 || hideViewed || onlyComments
   const clearFilters = (): void => {
     setStatuses(new Set())
@@ -703,6 +734,10 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
             <span className="plus">+{add}</span> <span className="minus">−{del}</span>
           </span>
           <span className="count" title={`${entries.length} file(s)`}>
+            <svg viewBox="0 0 12 14" width="9" height="10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
+              <path d="M2 1h5l3 3v9H2z" />
+              <path d="M7 1v3h3" />
+            </svg>
             {entries.length}
           </span>
         </div>
@@ -811,161 +846,50 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
   }, [move, walk, goTo, orderedFiles, current, viewed, commit, view]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const threadItems = (
-    view === 'combined' ? conversation : spanNode?.kind === 'group' ? conversation.filter((i) => i.mrKey === spanNode.key.slice(2)) : []
+    view === 'combined'
+      ? spanNode?.kind === 'repo' || spanNode?.kind === 'group'
+        ? conversation
+        : []
+      : spanNode?.kind === 'group'
+        ? conversation.filter((i) => i.mrKey === spanNode.key.slice(2))
+        : []
   ).map((i) => ({
     ...i,
-    threads: i.threads.filter((t) => commentFilter.size === 0 || commentFilter.has(t.resolved ? 'resolved' : 'open'))
+    threads: i.threads.filter((t) => commentFilter.size === 0 || commentFilter.has(commentKindOf(t)))
   }))
-  const partsBadge = result.combined.length > 0 && new Set(result.combined.map((p) => p.repo)).size < result.combined.length
-  const combinedTip = !hasCombined
-    ? 'Stacked needs 2+ change requests in the same repository'
-    : [
-        ...result.combined.filter((p) => p.reason).map((p) => `${p.repo}: a part ${p.reason}`),
-        'Each part combines the change requests that merge cleanly in order.'
-      ].join('\n')
-
+  const noiseGroup = (
+    <div className="fgroup" role="group" aria-label="Noise">
+      <span className="glabel">Noise</span>
+      <span className="seg">
+        {NOISE.map((n) => (
+          <button key={n.id} className={level === n.id ? 'on' : ''} title={n.hint} onClick={() => setLevel(n.id)}>
+            {n.label}
+          </button>
+        ))}
+      </span>
+    </div>
+  )
+  const layoutGroup = (
+    <div className="fgroup" role="group" aria-label="Layout">
+      <span className="glabel">Layout</span>
+      <span className="seg">
+        {(
+          [
+            ['inline', 'Inline'],
+            ['side', 'Split'],
+            ['full', 'Full']
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} className={layout === id ? 'on' : ''} data-testid={'layout-' + id} onClick={() => setLayout(id)}>
+            {label}
+          </button>
+        ))}
+      </span>
+    </div>
+  )
+  const diffControls = layoutGroup
   return (
     <div className="difftab" data-testid="diff-tab">
-      <div className="difftoolbar">
-        <div className="toolrow">
-          {props.mode === 'diff' && (
-            <div className="fgroup" role="group" aria-label="View">
-              <span className="glabel">View</span>
-              <span className="seg">
-                <button className={view === 'mr' ? 'on' : ''} onClick={() => setView('mr')}>
-                  Linear
-                </button>
-                <button className={view === 'combined' ? 'on' : ''} disabled={!hasCombined} title={combinedTip} onClick={() => setView('combined')}>
-                  Stacked
-                  {partsBadge && <span className="parts"> {result.combined.length} parts</span>}
-                </button>
-              </span>
-            </div>
-          )}
-          <div className="fgroup" role="group" aria-label="Noise">
-            <span className="glabel">Noise</span>
-            <span className="seg">
-              {NOISE.map((n) => (
-                <button key={n.id} className={level === n.id ? 'on' : ''} title={n.hint} onClick={() => setLevel(n.id)}>
-                  {n.label}
-                </button>
-              ))}
-            </span>
-          </div>
-          {view !== 'summarised' && (
-            <div className="fgroup" role="group" aria-label="Layout">
-              <span className="glabel">Layout</span>
-              <span className="seg">
-                {(
-                  [
-                    ['inline', 'Inline'],
-                    ['side', 'Split'],
-                    ['full', 'Full']
-                  ] as const
-                ).map(([id, label]) => (
-                  <button key={id} className={layout === id ? 'on' : ''} data-testid={'layout-' + id} onClick={() => setLayout(id)}>
-                    {label}
-                  </button>
-                ))}
-              </span>
-            </div>
-          )}
-        </div>
-        {view !== 'summarised' && (
-          <div className="toolrow">
-            <div className="fgroup" role="group" aria-label="Status">
-              <span className="glabel">Status</span>
-              <span className="seg toggles">
-                {(
-                  [
-                    ['A', 'New'],
-                    ['M', 'Modified'],
-                    ['D', 'Deleted']
-                  ] as const
-                ).map(([st, label]) => (
-                  <button
-                    key={st}
-                    className={statuses.has(st) ? 'on' : ''}
-                    aria-pressed={statuses.has(st)}
-                    data-testid={'status-' + st}
-                    onClick={() => setStatuses((o) => (o.has(st) ? new Set([...o].filter((x) => x !== st)) : new Set(o).add(st)))}
-                  >
-                    {label} <small>{statusCount(st)}</small>
-                  </button>
-                ))}
-              </span>
-            </div>
-            {kindOptions.length > 0 && (
-              <div className="fgroup" role="group" aria-label="Type">
-                <span className="glabel">Type</span>
-                <span className="seg toggles">
-                  {kindOptions.map((k) => (
-                    <button
-                      key={k.id}
-                      className={kinds.has(k.id) ? 'on' : ''}
-                      aria-pressed={kinds.has(k.id)}
-                      data-testid={'kind-' + k.id}
-                      onClick={() => setKinds((o) => (o.has(k.id) ? new Set([...o].filter((x) => x !== k.id)) : new Set(o).add(k.id)))}
-                    >
-                      {k.label} <small>{k.count}</small>
-                    </button>
-                  ))}
-                </span>
-              </div>
-            )}
-            <div className="fgroup" role="group" aria-label="Comments">
-              <span className="glabel">Comments</span>
-              <span className="seg toggles">
-                {(
-                  [
-                    ['open', 'Open'],
-                    ['resolved', 'Resolved']
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    className={commentFilter.has(id) ? 'on' : ''}
-                    aria-pressed={commentFilter.has(id)}
-                    data-testid={'comments-' + id}
-                    title={id === 'open' ? 'Files and threads with open comments' : 'Files and threads with resolved comments'}
-                    onClick={() => setCommentFilter((o) => (o.has(id) ? new Set([...o].filter((x) => x !== id)) : new Set(o).add(id)))}
-                  >
-                    {label} <small>{threadTotals[id]}</small>
-                  </button>
-                ))}
-              </span>
-            </div>
-            <div className="fgroup" role="group" aria-label="Show">
-              <span className="glabel">Show</span>
-              <span className="seg toggles">
-                <button
-                  className={hideViewed ? 'on' : ''}
-                  aria-pressed={hideViewed}
-                  data-testid="hide-viewed"
-                  title="Hide the files that you marked as viewed"
-                  onClick={() => setHideViewed(!hideViewed)}
-                >
-                  Hide viewed <small>{viewedFiles}</small>
-                </button>
-                <button
-                  className={onlyComments ? 'on' : ''}
-                  aria-pressed={onlyComments}
-                  data-testid="only-comments"
-                  title="Show only the files that have comments or drafts"
-                  onClick={() => setOnlyComments(!onlyComments)}
-                >
-                  Commented <small>{commentedFiles}</small>
-                </button>
-              </span>
-            </div>
-            {filtersOn && (
-              <button className="link" data-testid="clear-filters" title="Turn every filter off" onClick={clearFilters}>
-                Clear filters
-              </button>
-            )}
-          </div>
-        )}
-      </div>
       <div ref={layoutRef} className={dragging ? 'difflayout dragging' : 'difflayout'} style={{ '--tree-width': `${treeWidth}px` } as React.CSSProperties}>
         <aside
           className="filetree"
@@ -976,14 +900,120 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
             <div ref={setIndexHost} className="indexhost" />
           ) : (
             <>
-              <input aria-label="Filter files" placeholder="Filter files" value={filter} onChange={(e) => setFilter(e.target.value)} />
-              <div className="progress" title={`${doneCount} of ${shown.length} files viewed`}>
-                <div className="bar6">
-                  <div style={{ width: `${shown.length ? Math.round((doneCount / shown.length) * 100) : 0}%` }} />
+              <button
+                className="filtershead"
+                data-testid="filters-toggle"
+                aria-expanded={filtersOpen}
+                title={filtersOpen ? 'Fold the filters' : 'Show the filters'}
+                onClick={() => setFiltersOpen(!filtersOpen)}
+              >
+                <span aria-hidden="true">{filtersOpen ? '▾' : '▸'}</span> Filters
+                {activeFilters > 0 && (
+                  <span className="filtercount" data-testid="filters-active" title="Filters that are on">
+                    {activeFilters}
+                  </span>
+                )}
+              </button>
+              <div className="filefilters" hidden={!filtersOpen}>
+                <input aria-label="Filter files" placeholder="Filter files" value={filter} onChange={(e) => setFilter(e.target.value)} />
+                <div className="fgroup" role="group" aria-label="Status">
+                  <span className="glabel">Status</span>
+                  <span className="seg toggles">
+                    {(
+                      [
+                        ['A', 'New'],
+                        ['M', 'Modified'],
+                        ['D', 'Deleted']
+                      ] as const
+                    ).map(([st, label]) => (
+                      <button
+                        key={st}
+                        className={statuses.has(st) ? 'on' : ''}
+                        aria-pressed={statuses.has(st)}
+                        data-testid={'status-' + st}
+                        onClick={() => setStatuses((o) => (o.has(st) ? new Set([...o].filter((x) => x !== st)) : new Set(o).add(st)))}
+                      >
+                        {label} <small>{statusCount(st)}</small>
+                      </button>
+                    ))}
+                  </span>
                 </div>
-                <span className="muted">
-                  {doneCount} of {shown.length} viewed
-                </span>
+                {kindOptions.length > 0 && (
+                  <div className="fgroup" role="group" aria-label="Type">
+                    <span className="glabel">Type</span>
+                    <span className="seg toggles">
+                      {kindOptions.map((k) => (
+                        <button
+                          key={k.id}
+                          className={kinds.has(k.id) ? 'on' : ''}
+                          aria-pressed={kinds.has(k.id)}
+                          data-testid={'kind-' + k.id}
+                          onClick={() => setKinds((o) => (o.has(k.id) ? new Set([...o].filter((x) => x !== k.id)) : new Set(o).add(k.id)))}
+                        >
+                          {k.label} <small>{k.count}</small>
+                        </button>
+                      ))}
+                    </span>
+                  </div>
+                )}
+                <div className="fgroup" role="group" aria-label="Show only">
+                  <span className="glabel">Show only</span>
+                  <span className="seg toggles">
+                    <button
+                      className={hideViewed ? 'on' : ''}
+                      aria-pressed={hideViewed}
+                      data-testid="hide-viewed"
+                      title="Show only the files that you did not mark as viewed yet"
+                      onClick={() => setHideViewed(!hideViewed)}
+                    >
+                      Unviewed <small>{shown.length - viewedFiles}</small>
+                    </button>
+                    <button
+                      className={onlyComments ? 'on' : ''}
+                      aria-pressed={onlyComments}
+                      data-testid="only-comments"
+                      title="Show only the files that have comments or drafts"
+                      onClick={() => setOnlyComments(!onlyComments)}
+                    >
+                      Commented <small>{commentedFiles}</small>
+                    </button>
+                  </span>
+                </div>
+                <div className="fgroup" role="group" aria-label="Comments">
+                  <span className="glabel">Comments</span>
+                  <span className="seg toggles">
+                    {(
+                      [
+                        ['open', 'Open'],
+                        ['resolved', 'Resolved'],
+                        ['notes', 'Notes']
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        className={commentFilter.has(id) ? 'on' : ''}
+                        aria-pressed={commentFilter.has(id)}
+                        data-testid={'comments-' + id}
+                        title={
+                          id === 'open'
+                            ? 'Files and threads with open comments'
+                            : id === 'resolved'
+                              ? 'Files and threads with resolved comments'
+                              : 'Notes: plain comments on the change itself, which are not threads and cannot be resolved'
+                        }
+                        onClick={() => setCommentFilter((o) => (o.has(id) ? new Set([...o].filter((x) => x !== id)) : new Set(o).add(id)))}
+                      >
+                        {label} <small>{threadTotals[id]}</small>
+                      </button>
+                    ))}
+                  </span>
+                </div>
+                {noiseGroup}
+                {filtersOn && (
+                  <button className="link" data-testid="clear-filters" title="Turn every filter off" onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                )}
               </div>
               <ul className="tree" data-testid="tree">
                 {tree.map((n) => row(n, 0))}
@@ -1004,6 +1034,14 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
                   )}
                 </div>
               )}
+              <div className="progress treefoot" title={`${doneCount} of ${shown.length} files viewed`}>
+                <div className="bar6">
+                  <div style={{ width: `${shown.length ? Math.round((doneCount / shown.length) * 100) : 0}%` }} />
+                </div>
+                <span className="muted">
+                  {doneCount} of {shown.length} viewed
+                </span>
+              </div>
             </>
           )}
         </aside>
@@ -1031,7 +1069,7 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
           <div className="rightscroll">
             {view === 'summarised' ? (
               r.sections.document ? (
-                <SectionsView doc={r.sections.document} level={level} indexHost={indexHost} onOpen={r.requestOpen} />
+                <SectionsView doc={r.sections.document} level="strict" indexHost={indexHost} onOpen={r.requestOpen} />
               ) : (
                 <SectionsStatus state={r.sections} />
               )
@@ -1055,6 +1093,7 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
                         viewed={viewed.has(e.id)}
                         onViewed={(on) => toggleViewed([e], on)}
                         focusLine={e.id === current?.id ? focusLine : null}
+                        controls={i === 0 ? diffControls : undefined}
                         layout={layout}
                         commentFilter={commentFilter}
                         commit={commitSel?.id === e.id ? commitSel.sha : null}
@@ -1072,6 +1111,7 @@ export function DiffTab(props: { mode: 'summarised' | 'diff'; visible?: (mrKey: 
                     viewed={viewed.has(current.id)}
                     onViewed={(on) => toggleViewed([current], on)}
                     focusLine={focusLine}
+                    controls={diffControls}
                     layout={layout}
                     commentFilter={commentFilter}
                     commit={commit}
@@ -1167,9 +1207,11 @@ function FileBody(props: {
   viewed: boolean
   onViewed: (on: boolean) => void
   focusLine: number | null
+  /** The Layout group. The first file of the panel shows it in its header, so the panel has one header only. */
+  controls?: React.ReactNode
   layout: LayoutName
   /** Which threads show: open ones, resolved ones, or all when it is empty. */
-  commentFilter: Set<'open' | 'resolved'>
+  commentFilter: Set<CommentKind>
   /** The commit whose change to the file is shown, or null for HEAD. */
   commit: string | null
   onCommit(sha: string | null): void
@@ -1219,8 +1261,6 @@ function FileBody(props: {
       else n.delete(commitKey(sha))
       return n
     })
-  const viewedNow = commit ? commitViewed(commit) : props.viewed
-  const setViewedNow = (on: boolean): void => (commit ? toggleCommitViewed(commit, on) : props.onViewed(on))
   const [formAt, setFormAt] = useState<string | null>(null)
   const [chatAt, setChatAt] = useState<string | null>(null) // one line chat is open at a time
 
@@ -1291,7 +1331,7 @@ function FileBody(props: {
     return err
   }
 
-  const threadShown = (t: { resolved: boolean }): boolean => props.commentFilter.size === 0 || props.commentFilter.has(t.resolved ? 'resolved' : 'open')
+  const threadShown = (t: { resolvable: boolean; resolved: boolean }): boolean => props.commentFilter.size === 0 || props.commentFilter.has(commentKindOf(t))
   const visibleThreads = (mrKey: string, path: string, oldPath: string, line: { o: number | null; n: number | null }): ReturnType<typeof threadsAtLine> => {
     const m = r.mrByKey(mrKey)
     return m ? threadsAtLine(m.snapshot.threads, path, oldPath, line).filter(threadShown) : []
@@ -1305,6 +1345,7 @@ function FileBody(props: {
   const wholeFile = mr ? fileThreads(mr.snapshot.threads, file.path).filter(threadShown) : []
   const wholeFileDrafts = entry.mrKey ? Object.values(r.drafts).filter((d) => isFileDraft(d, entry.mrKey!, file.path)) : []
 
+  const stacked = !entry.mrKey && entry.touchedBy.length > 0
   const header = `${STATUS_WORD[file.status]}${file.status === 'R' ? ` · renamed from ${file.oldPath}` : ''} · ${entry.mrKey ? `!${iidOf(entry.mrKey)} · ${entry.repo}` : entry.scope}`
   let body: React.ReactNode
   if (file.binary) body = <p className="note">Binary file, no text diff.</p>
@@ -1581,6 +1622,15 @@ function FileBody(props: {
     }
   }
 
+  const headLabel = (
+    <label className={`commitchip headchip ${commit === null ? 'on' : ''}`} title="Viewed: the whole change, HEAD (v)">
+      <input type="checkbox" data-testid="viewed-now" aria-label="Viewed" checked={props.viewed} onChange={(e) => props.onViewed(e.target.checked)} />
+      <button className="chipbtn" data-testid="head-chip" title="The whole change" onClick={() => setCommit(null)}>
+        {entry.mrKey ? 'HEAD' : 'Viewed'}
+      </button>
+    </label>
+  )
+
   return (
     <div>
       <div className="fileheader" data-testid="file-header">
@@ -1589,8 +1639,14 @@ function FileBody(props: {
             <span className="fdir">{dirOf(file.path)}</span>
             <strong>{nameOf(file.path)}</strong>
           </span>
-          <StackBadge touchedBy={entry.touchedBy} />
+          <span className={`filestatus ${file.status}`} data-testid="file-scope" title={entry.mrKey || stacked ? header : undefined}>
+            {entry.mrKey || stacked ? STATUS_WORD[file.status] : header}
+          </span>
+          {mr && mr.snapshot.info.state !== 'opened' && <span className="statechip">{STATE_CHIP[mr.snapshot.info.state] ?? mr.snapshot.info.state}</span>}
           <span className="grow" />
+          {props.controls}
+        </div>
+        <div className="fh2">
           {entry.mrKey && (
             <span className="commits" data-testid="commit-chips">
               {commits.length > 3 && (
@@ -1627,27 +1683,25 @@ function FileBody(props: {
                   </button>
                 </label>
               ))}
-              <button className={`headchip ${commit === null ? 'on' : ''}`} data-testid="head-chip" title="The whole change" onClick={() => setCommit(null)}>
-                HEAD
-              </button>
+              {headLabel}
             </span>
           )}
-        </div>
-        <div className="fh2">
-          <span className="muted" data-testid="file-scope">
-            {header}
-          </span>
-          {mr && <span className="statechip">{STATE_CHIP[mr.snapshot.info.state] ?? mr.snapshot.info.state}</span>}
-          {commit && <span className="statechip commitonly">commit {commit.slice(0, 7)} only</span>}
-          <span className="grow" />
+          {stacked && <StackBadge touchedBy={entry.touchedBy} />}
+          {stacked && (
+            <span className="stackmrs mono" data-testid="stack-mrs">
+              {entry.touchedBy.map((t) => (
+                <span key={t.label} title={t.title}>
+                  {t.label}
+                </span>
+              ))}
+            </span>
+          )}
+          {!entry.mrKey && headLabel}
           <span className="counts">
             <span className="plus">+{lv.add}</span> <span className="minus">−{lv.del}</span>
           </span>
+          {commit && <span className="statechip commitonly">commit {commit.slice(0, 7)} only</span>}
           <SyntaxNotice notice={hl.notice} />
-          <label className="viewedbtn">
-            <input type="checkbox" data-testid="viewed-now" checked={viewedNow} onChange={(e) => setViewedNow(e.target.checked)} /> Viewed
-            {commit ? ' ' + commit.slice(0, 7) : ''} <kbd>v</kbd>
-          </label>
         </div>
       </div>
       {commit && (

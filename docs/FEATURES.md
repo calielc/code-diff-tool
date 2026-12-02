@@ -147,10 +147,15 @@ The Summarised tab is a page of sections for a bug hunt. It shows the places whe
 
 - A page has at most 10 sections, "Everything else" included. The tool writes at most 9, usually 3 to 7, and fewer for a small change. If it writes more, the app asks it to merge or drop points, and after the last try it keeps the first 9 and says so in "Everything else".
 - When no change needs thought, the page has only "Everything else", with a short sentence.
+- One section is one decision or one risk. The tool groups by what the code decides, across files and across change requests, and never by file or by layer. The tests that show the new behaviour join the section of the code that they test.
+- The title is a claim about behaviour that the reader can accept or reject, such as "A failed refresh keeps the old token". It is not a file name.
+- The tool also looks for what is missing, because the diff does not show it. It opens the code that is not in the diff, for example a switch that does not handle a new value, a caller of a changed signature, or an endpoint with no permission rule. A gap that it verified is written in the section of the change that causes it, with the file of the unchanged code. It never writes a gap that it guessed.
+- The summary ends with the part that carries the most risk. When several change requests depend on each other, the page says so.
+- The tool does not write sections for repeated edits and boilerplate, because the app sorts them in "Everything else". A repeated edit that hides a decision gets one section with one sample, and the other files are mirrors.
 
 **A section.** It has:
 
-- a title and one short paragraph for a bug hunt: what the code does now, what changed, and what to check.
+- a title and one short paragraph for a bug hunt: what the code does now, what changed, and what to check. The last sentence is a question that the reader can answer from the code, not a general wish.
 - the code, as compact excerpts of the diff, with the syntax colours of the file panel. A snippet shows the changed lines of its range with at most one unchanged line around each change. Longer runs of unchanged lines fold into a row that opens on a click, and a long excerpt shows its first rows and a row "Show N more lines". The excerpts follow the Noise buttons. A section draws one block for each file, with the ranges in the order of the file.
 - a footer with the files of the section. A click on a file opens it in the Linear view. A file shows a tick when it is viewed.
 - an **Accept** button, and its own thread.

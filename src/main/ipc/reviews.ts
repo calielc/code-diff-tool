@@ -7,9 +7,9 @@ import { readAppState, writeAppState } from '../services/app-state'
 import { reviewStatus } from '../services/review-status'
 import { cancelBuild, isBuilding, startBuild } from '../services/build'
 import { readComments, removeComment } from '../services/comments'
-import { addSpecFiles } from '../services/issues'
+import { addSpecFiles, jiraSiteOf } from '../services/issues'
 import { reviewMrs } from '../services/review-context'
-import { addToReview, checkDeletable, checkReview, createReview, listReviews, pendingCommentCount, renameReview } from '../services/reviews'
+import { addToReview, checkDeletable, checkReview, createReview, listReviews, pendingCommentCount, readReviewFile, renameReview } from '../services/reviews'
 import { dropUiPrefs } from '../services/ui-prefs'
 import { takePick } from './issues'
 import { handle } from './guard'
@@ -31,7 +31,18 @@ async function rootOrError(): Promise<Result<string>> {
 export function registerReviewHandlers(): void {
   handle(CH.reviewsList, null, async () => {
     const state = await readAppState()
-    return state.workspaceRoot ? listReviews(state.workspaceRoot, state.recentReviews) : []
+    return state.workspaceRoot ? listReviews(state.workspaceRoot, state.recentReviews, jiraSiteOf()) : []
+  })
+
+  // The window sends the slug and the number of a local change. The folder comes from review.json, never from the page.
+  handle(CH.reviewsRevealLocal, z.object({ slug, iid: z.number().int().positive() }), async ({ slug: s, iid }) => {
+    const state = await readAppState()
+    if (!state.workspaceRoot) return { ok: false as const, error: 'No workspace folder is set.' }
+    const file = await readReviewFile(state.workspaceRoot, s)
+    const local = file.ok ? file.value.mrs.find((m) => m.provider === 'local' && m.iid === iid) : undefined
+    if (!local) return { ok: false as const, error: 'This review has no such local change.' }
+    shell.showItemInFolder(local.projectPath)
+    return { ok: true as const, value: true as const }
   })
 
   // The status of one review, read from the forges. The window asks for each review on its own, so the rows fill in one by one.

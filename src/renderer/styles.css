@@ -428,13 +428,24 @@ textarea {
   padding: 12px;
   margin-top: 16px;
 }
+/* The tab bar of the home page: the tabs at the left, the Start review button at the right, and one line under both. */
 .tabbar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 12px;
+  margin: 8px 0;
+  border-bottom: 1px solid var(--line);
 }
 .tabbar .tabs {
   flex: 1;
+  margin: 0;
+  border-bottom: 0;
+}
+.tabbar .tabs button {
+  margin-bottom: -1px;
+}
+.tabbar > .splitbtn {
+  margin-bottom: 6px;
 }
 /* The pills of the Changes column on the Reviews tab: one for each state that has changes. */
 .statepills {
@@ -443,17 +454,100 @@ textarea {
   align-items: center;
   gap: 4px 6px;
 }
-/* The Start review bar at the foot of the home page. It sticks to the bottom of the window while the list is long, and sits right under the list when the list is short. */
-.newbar {
-  position: sticky;
-  bottom: 0;
+/* The selection bar. It shows while changes are picked, floats at the foot of the window and holds the Start review button. */
+.selbar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
   z-index: 5;
   display: flex;
-  justify-content: center;
-  margin: 16px -24px -24px;
-  padding: 12px 24px;
-  background: var(--page);
-  border-top: 1px solid var(--line);
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 30%);
+}
+/* The Reviews list with the panel of the selected review at its right. */
+/* The list takes the free width, and the panel grows with the window, up to a top width. */
+.reviewgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 600px);
+  gap: 16px;
+  align-items: start;
+}
+.reviewlist {
+  min-width: 0;
+}
+.reviewpreview {
+  position: sticky;
+  top: 8px;
+  margin-top: 8px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.reviewpreview h2 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.reviewpreview dl {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 8px 10px;
+  margin: 12px 0;
+}
+.reviewpreview dt {
+  color: var(--muted);
+}
+.reviewpreview dd {
+  margin: 0;
+}
+.reviewpreview .rowactions {
+  display: flex;
+  gap: 8px;
+  text-align: left;
+}
+/* In a narrower window the panel goes under the list, and a table that is still too wide scrolls inside its own box. */
+.reviewlist {
+  overflow-x: auto;
+}
+.reviewlist table.reviews td:not(:first-child),
+.reviewlist table.reviews th {
+  white-space: nowrap;
+}
+/* In a window of 1000 to 1280 pixels the panel stays at the right and gets narrower. The Issues and Pipelines columns go, because the panel shows both. */
+@media (max-width: 1280px) {
+  .reviewgrid {
+    grid-template-columns: minmax(0, 1fr) 270px;
+    gap: 12px;
+  }
+  .reviewlist table.reviews > thead th:nth-child(2),
+  .reviewlist table.reviews > tbody td:nth-child(2),
+  .reviewlist table.reviews > thead th:nth-child(7),
+  .reviewlist table.reviews > tbody td:nth-child(7) {
+    display: none;
+  }
+  .reviewlist td.cut {
+    max-width: 240px;
+  }
+}
+@media (max-width: 1000px) {
+  .reviewgrid {
+    grid-template-columns: 1fr;
+  }
+  .reviewpreview {
+    margin-top: 0;
+  }
+}
+/* The filter of the Reviews tab sits in the tab bar, at the left of the Start review button. */
+.tabbar > .tabfilter {
+  width: 220px;
+  margin-bottom: 6px;
 }
 .tabs {
   display: flex;
@@ -1344,19 +1438,18 @@ tr.minegroup button.link {
   gap: 4px;
 }
 .badge-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 220px;
+  display: inline-block;
+  max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 1px 8px;
-  border-radius: 10px;
+  padding: 1px 7px;
+  border-radius: 4px;
   font-size: 11px;
+  font-weight: 600;
   color: var(--ok);
-  border: 1px solid var(--ok);
-  background: transparent;
+  border: 0;
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
   cursor: pointer;
 }
 .badge-btn:hover:not(:disabled) {
@@ -1449,4 +1542,167 @@ tr.minegroup button.link {
 }
 .linkmenu button:hover {
   background: var(--hover, color-mix(in srgb, var(--accent) 15%, transparent));
+}
+/* In the review panel, Delete is quiet until it is pointed at. The red button stays for the confirmation dialog. */
+.reviewpreview button.danger {
+  background: transparent;
+  color: var(--bad);
+  border-color: var(--line);
+}
+.reviewpreview button.danger:hover {
+  border-color: var(--bad);
+}
+/* The tables of changes. A row holds one line of avatars, one line for the pill of the stack, and a Your review cell with its buttons in one block, so a row stays short when a change has many reviewers. */
+.avatars {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.avatars .avatar + .avatar {
+  margin-left: -6px;
+}
+.avatars .avatar {
+  box-shadow: 0 0 0 2px var(--page);
+}
+.stackpill {
+  display: inline-block;
+  white-space: nowrap;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 12px;
+}
+.yourreview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 150px;
+}
+.yourreview .actions:empty {
+  display: none;
+}
+.yourreview .actions {
+  margin-top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.yourreview button {
+  white-space: nowrap;
+}
+/* The repository path shows on one line and holds the whole path in its tooltip. */
+table.reviews td.mono.muted.small {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The lists of the home tabs fit the window. A hidden column is a cell with display none, so the others share the width. As it narrows they drop their least needed columns, shorten the long cells and hide the stage icons of a pipeline. The cells keep their data, and a tooltip shows it. */
+@media (max-width: 1500px) {
+  table.adaptive tr:not(.minegroup) > :nth-child(12),
+  table.adaptive tr:not(.minegroup) > :nth-child(14) {
+    display: none;
+  }
+}
+@media (max-width: 1360px) {
+  table.adaptive tr:not(.minegroup) > :nth-child(4),
+  table.adaptive tr:not(.minegroup) > :nth-child(9) {
+    display: none;
+  }
+  table.adaptive .pipestages {
+    display: none;
+  }
+  table.adaptive td.titlecell {
+    max-width: 340px;
+  }
+  table.adaptive td.commentscell {
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  table.adaptive .inreview .badge-btn {
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  table.adaptive td.small.muted,
+  table.adaptive td .branchbadge {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 1200px) {
+  table.adaptive tr:not(.minegroup) > :nth-child(8),
+  table.adaptive tr:not(.minegroup) > :nth-child(2),
+  table.adaptive tr:not(.minegroup) > :nth-child(7) {
+    display: none;
+  }
+  table.adaptive td.titlecell {
+    max-width: 300px;
+  }
+  table.adaptive td.commentscell {
+    max-width: 130px;
+  }
+}
+@media (max-width: 1000px) {
+  table.adaptive tr:not(.minegroup) > :nth-child(11),
+  table.adaptive tr:not(.minegroup) > :nth-child(16) {
+    display: none;
+  }
+}
+/* The links of a review in its panel: one per line, and a long list scrolls inside the panel. */
+.linklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.linklist li {
+  padding: 1px 0;
+  overflow-wrap: anywhere;
+}
+/* The number on a tab of the home page. */
+.tabs button .tabcount {
+  margin-left: 7px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+@media (min-width: 1500px) {
+  .reviewlist td.cut {
+    max-width: 640px;
+  }
+}
+
+/* In a wide window the title takes the spare width and the other cells keep one line each, and the repository path and the In review badge show more of their text. A header that is not a sort button reads like the muted text, not like a loud title. */
+@media (min-width: 1500px) {
+  table.adaptive td.titlecell {
+    width: 100%;
+  }
+  table.adaptive td.small {
+    white-space: nowrap;
+  }
+  table.adaptive td.commentscell {
+    max-width: 300px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  table.adaptive td.mono.muted.small {
+    max-width: 340px;
+  }
+}
+table.adaptive thead th:not(:has(button)) {
+  color: var(--muted);
+}
+
+table.adaptive thead th {
+  white-space: nowrap;
 }

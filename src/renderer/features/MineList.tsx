@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { DEFAULT_MINE_APPROVALS, DEFAULT_MINE_STATES, type MineItem, type MineRole } from '@shared/my-changes'
-import { reviewLabel, reviewLabelFull, reviewMrKey, type ReviewSummary } from '@shared/review'
+import { reviewLabelFull, reviewMrKey, type ReviewSummary } from '@shared/review'
 import { parseChangeUrl } from '@shared/provider'
 import { rowFromMine, rowFromSnapshot, type ChangeRow, type RowGroupMode } from '@shared/mr-rows'
 import { SORT_KEYS, type MrFilters, type MrSortKey } from '@shared/mr-table'
@@ -131,7 +131,7 @@ export function MineList(props: {
             title={props.blocked ? `${props.blocked} is not ready, so reviews cannot open.` : `Open the review ${reviewLabelFull(r.id, r.title)}`}
             onClick={() => props.onOpenReview(r.slug)}
           >
-            ✓ {reviewLabel(r.id, r.title)} · Open
+            {r.id}
           </button>
         ))}
       </span>

@@ -1575,3 +1575,635 @@ tr.foldrow td {
 .filechip.mirror {
   border-style: dashed;
 }
+
+/* ---- the review: the tabs stand at the left, and the filters of the Diff tab share one line ---- */
+.page.wide > .reviewbody {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 14px;
+}
+.reviewbody > .tabs {
+  flex: none;
+  flex-direction: column;
+  width: 150px;
+  gap: 2px;
+  margin: 0;
+  padding: 4px 10px 0 0;
+  border-bottom: 0;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+.reviewbody > .tabs button {
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border-bottom: 0;
+  border-left: 3px solid transparent;
+  border-radius: 6px;
+  text-align: left;
+}
+.reviewbody > .tabs button:hover {
+  background: var(--panel);
+}
+.reviewbody > .tabs button.on {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+.reviewbody > .tabs .tkey {
+  margin-left: auto;
+}
+.reviewmain {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.reviewmain > .difftab,
+.reviewmain > .tabpane {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* Both groups of filters sit on one line. The line wraps only when the window is too narrow for it. */
+.difftab .difftoolbar {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.difftoolbar .toolrow {
+  gap: 6px 12px;
+}
+.difftoolbar .toolrow + .toolrow {
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+.difftoolbar .seg button {
+  padding: 4px 6px;
+  font-size: 11.5px;
+}
+.difftoolbar .glabel {
+  font-size: 11.5px;
+}
+.difftoolbar .fgroup {
+  gap: 4px;
+}
+.difftoolbar .toolrow {
+  gap: 6px 10px;
+}
+.difftoolbar .toolrow + .toolrow {
+  padding-left: 10px;
+}
+/* Summarised, Linear and Stacked are flavors of the Diff tab. They stand under Diff in the rail, a little to the right. */
+.reviewbody > .tabs button.flavor {
+  padding: 5px 10px 5px 26px;
+  font-size: 12.5px;
+}
+.reviewbody > .tabs button.flavor:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The filters of the files stand in the file panel, under the box that searches the names. Noise and Layout are about the drawing, so they stand in the header of the file. */
+.filetree .filefilters {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 6px 0 8px;
+}
+.filefilters .fgroup {
+  width: 100%;
+}
+.filefilters .glabel {
+  flex: none;
+  width: 64px;
+}
+.filefilters .seg {
+  min-width: 0;
+}
+.fileheader .fh2 {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.filefilters .glabel {
+  width: 58px;
+}
+.filefilters .seg button {
+  padding: 4px 6px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.filetree .filtersbox,
+.filetree .filtershead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 6px 0 0;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+.filtershead:hover {
+  color: var(--fg);
+}
+.filtercount {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10.5px;
+  text-align: center;
+}
+.filetree .filefilters[hidden] {
+  display: none;
+}
+.filefilters > input {
+  width: 100%;
+}
+
+.fileheader {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.fileheader .fh2 {
+  margin-top: 4px;
+  font-size: 11px;
+  min-height: 20px;
+  gap: 6px;
+}
+.fileheader .fh2 .commitchip,
+.fileheader .fh2 .headchip {
+  font-size: 10.5px;
+  padding: 0 7px;
+  margin-left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.fileheader .fh2 .headchip.on {
+  background: var(--seg-on);
+  font-weight: 600;
+}
+.fileheader .fh2 .counts {
+  font-size: 11px;
+}
+.fileheader .fh1 .filestatus {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--seg-on);
+  color: var(--accent);
+}
+.fileheader .fh1 .filestatus.A {
+  background: color-mix(in srgb, var(--ok) 22%, var(--bg));
+  color: var(--ok);
+}
+.fileheader .fh1 .filestatus.D {
+  background: color-mix(in srgb, var(--bad) 22%, var(--bg));
+  color: var(--bad);
+}
+.fileheader .stackmrs {
+  display: inline-flex;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.filetree .treefoot {
+  position: sticky;
+  bottom: 0;
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  z-index: 2;
+}
+.filetree .filefilters:not([hidden]) {
+  padding-bottom: 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* ---- calmer review screen: every piece of information stays, with less weight where it is secondary ---- */
+/* the title and its summary line */
+.reviewhead .headtitle {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 60%;
+}
+.reviewhead .headtitle h1 {
+  max-width: 100%;
+}
+.reviewhead .headtitle .sub {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.aipanel .pill.quiet {
+  background: var(--bg);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+/* the rail: the progress count is the one strong number, the key digit is faint, and the comments sit on a line of their own */
+.reviewbody > .tabs {
+  width: 172px;
+}
+.reviewbody > .tabs button > span:first-child {
+  flex: 1 1 auto;
+}
+.reviewbody > .tabs .tcount {
+  font-weight: 600;
+  margin-left: 6px;
+}
+.reviewbody > .tabs .tkey {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin-left: 8px;
+  font-size: 10.5px;
+  opacity: 0.45;
+}
+.reviewbody > .tabs .tthreads,
+.reviewbody > .tabs .tdrafts,
+.reviewbody > .tabs .acdots {
+  order: 5;
+}
+.reviewbody > .tabs .tthreads,
+.reviewbody > .tabs .tdrafts {
+  flex-basis: 100%;
+  margin-top: 2px;
+  font-weight: 500;
+  font-size: 10.5px;
+  background: none;
+  padding: 0;
+  color: var(--muted);
+}
+.reviewbody > .tabs .acdots {
+  flex-basis: 100%;
+  margin-top: 3px;
+}
+.reviewbody > .tabs .acdot {
+  width: 13px;
+  height: 13px;
+  font-size: 8.5px;
+}
+/* the filters: plain toggles, no box around each group, and quiet counts */
+.filefilters .glabel {
+  color: var(--muted);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.filefilters .seg {
+  border: 0;
+  background: none;
+  gap: 2px;
+}
+.filefilters .seg button {
+  border: 0;
+  border-radius: 6px;
+  color: var(--fg);
+  background: none;
+}
+.filefilters .seg button:hover {
+  background: var(--panel);
+}
+.filefilters .seg button.on {
+  background: var(--seg-on);
+  color: var(--accent);
+  font-weight: 600;
+}
+.filefilters .seg button small {
+  color: var(--muted);
+  font-weight: 400;
+  margin-left: 2px;
+}
+/* the tree: the numbers are quiet, and a folder shows its file count as plain text */
+.filetree .trow .counts {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.filetree .trow .count {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+/* the header of a file: the counts stand at the right of the second line */
+.fileheader .fh2 .counts {
+  margin-left: auto;
+}
+/* the chat button floats above the review bar, so it never covers Submit review */
+.chatfab {
+  width: 38px;
+  height: 38px;
+  font-size: 17px;
+  bottom: 76px;
+}
+.aipanel .pill.quiet .caret {
+  background: none;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+}
+.filefilters .glabel {
+  width: 74px;
+}
+.filetree .trow .count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--panel);
+}
+.reviewbody > .tabs .acdots {
+  align-items: center;
+}
+.reviewbody > .tabs .acmet {
+  margin-right: 4px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+/* the pill groups of the change table have a small label, and the comments cell is one line with its detail in the tooltip */
+.mrtools .toollabel {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-left: 6px;
+}
+td.commentscell .muted {
+  display: inline-block;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  font-size: 11px;
+}
+.aipanel .pill.quiet .spin {
+  border-color: var(--line);
+  border-top-color: var(--accent);
+}
+
+/* ---- a narrow rail: an icon and the name on the first line, the numbers on the second ---- */
+.reviewbody > .tabs {
+  width: 124px;
+}
+.reviewbody > .tabs button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  padding: 7px 6px 7px 8px;
+}
+.reviewbody > .tabs .ricon {
+  flex: none;
+  color: var(--muted);
+}
+.reviewbody > .tabs button.on .ricon {
+  color: var(--accent);
+}
+.reviewbody > .tabs .tlabel {
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1.2;
+}
+.reviewbody > .tabs .tkey {
+  margin-left: 0;
+}
+.reviewbody > .tabs .tmeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  flex-basis: 100%;
+  padding-left: 20px;
+  margin-top: 2px;
+}
+.reviewbody > .tabs .tmeta:empty {
+  display: none;
+}
+.reviewbody > .tabs .tmeta .tthreads,
+.reviewbody > .tabs .tmeta .tdrafts,
+.reviewbody > .tabs .tmeta .acdots {
+  flex-basis: auto;
+  margin-top: 0;
+}
+.reviewbody > .tabs .tmeta .acdots {
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.reviewbody > .tabs .tmeta .acmet {
+  flex-basis: 100%;
+  margin: 0;
+}
+.reviewbody > .tabs .tmeta .parts {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.reviewbody > .tabs button.flavor {
+  padding: 5px 6px 5px 20px;
+}
+.reviewbody > .tabs button.flavor .ricon {
+  width: 12px;
+  height: 12px;
+}
+
+/* ---- the rail in two lines: the icon with its numbers on top, the name below ---- */
+.reviewbody > .tabs {
+  width: 104px;
+  padding-right: 8px;
+}
+.reviewbody > .tabs button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-auto-rows: auto;
+  align-items: center;
+  justify-items: start;
+  gap: 1px 6px;
+  padding: 7px 6px 7px 8px;
+}
+.reviewbody > .tabs .ricon {
+  grid-column: 1;
+  grid-row: 1;
+  width: 18px;
+  height: 18px;
+}
+.reviewbody > .tabs .tkey {
+  grid-column: 3;
+  grid-row: 1;
+  margin: 0;
+}
+.reviewbody > .tabs .tlabel {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  flex: none;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.reviewbody > .tabs .tmeta {
+  display: contents;
+}
+.reviewbody > .tabs .tmeta .tcount {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+}
+.reviewbody > .tabs .tmeta .tthreads,
+.reviewbody > .tabs .tmeta .tdrafts,
+.reviewbody > .tabs .tmeta .acdots,
+.reviewbody > .tabs .tmeta .parts {
+  grid-column: 1 / -1;
+}
+.reviewbody > .tabs .tmeta .acdots {
+  margin-top: 2px;
+}
+.reviewbody > .tabs button.flavor {
+  margin-left: 8px;
+  width: calc(100% - 8px);
+  padding: 5px 6px;
+}
+.reviewbody > .tabs button.flavor .ricon {
+  width: 14px;
+  height: 14px;
+}
+.reviewbody > .tabs button.flavor .tlabel {
+  font-size: 11.5px;
+}
+
+/* the counters stand on the third line, with the comments and the drafts */
+.reviewbody > .tabs .tmeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 6px;
+  grid-column: 1 / -1;
+  grid-row: 3;
+  padding: 0;
+  margin: 0;
+}
+.reviewbody > .tabs .tmeta:empty {
+  display: none;
+}
+.reviewbody > .tabs .tmeta .tcount,
+.reviewbody > .tabs .tmeta .tthreads,
+.reviewbody > .tabs .tmeta .tdrafts {
+  grid-column: auto;
+  grid-row: auto;
+  flex: none;
+}
+.reviewbody > .tabs .tmeta .acdots {
+  flex-basis: 100%;
+}
+
+/* everything in the rail is centred, and the key digit sits in the top right corner */
+.reviewbody > .tabs {
+  width: 96px;
+}
+.reviewbody > .tabs button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+  padding: 8px 6px;
+}
+.reviewbody > .tabs .ricon {
+  grid-column: auto;
+  grid-row: auto;
+}
+.reviewbody > .tabs .tlabel {
+  grid-column: auto;
+  grid-row: auto;
+  text-align: center;
+}
+.reviewbody > .tabs .tkey {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  grid-column: auto;
+  grid-row: auto;
+}
+.reviewbody > .tabs .tmeta {
+  grid-column: auto;
+  grid-row: auto;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+}
+.reviewbody > .tabs .tmeta .acdots {
+  justify-content: center;
+}
+.reviewbody > .tabs button.flavor {
+  margin-left: 0;
+  width: 100%;
+  padding: 6px 6px;
+}
+.reviewbody > .tabs {
+  overflow-x: hidden;
+}
+.reviewbody > .tabs button {
+  flex-wrap: nowrap;
+}
+.reviewbody > .tabs .tlabel {
+  flex: none;
+  width: 100%;
+}
+
+/* Summarised, Linear and Stacked are sub-items of Diff: indented under it, smaller, and joined to it by a guide line */
+.reviewbody > .tabs button.flavor {
+  margin-left: 16px;
+  width: calc(100% - 16px);
+  padding: 4px 4px;
+  border-left: 2px solid var(--line);
+  border-radius: 0 6px 6px 0;
+  gap: 1px;
+}
+.reviewbody > .tabs button.flavor.on {
+  border-left-color: var(--accent);
+}
+.reviewbody > .tabs button.flavor .tlabel {
+  font-size: 11px;
+  color: var(--muted);
+}
+.reviewbody > .tabs button.flavor.on .tlabel {
+  color: var(--fg);
+  font-weight: 600;
+}
+.reviewbody > .tabs button.flavor .ricon {
+  width: 13px;
+  height: 13px;
+}
+.reviewbody > .tabs button.flavor .tkey {
+  top: 3px;
+  right: 4px;
+}
+.reviewbody > .tabs [data-testid='tab-diff'] .tlabel::after {
+  content: ' ▾';
+  font-size: 9px;
+  color: var(--muted);
+}
+/* a group row (a change request or a stacked part) has a long name, so its file count has no icon and little padding */
+.filetree .trow.group .count {
+  padding: 0 4px;
+}
+.filetree .trow.group .count svg {
+  display: none;
+}

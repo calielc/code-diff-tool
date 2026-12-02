@@ -185,13 +185,15 @@ test('combines changes to different files, and splits parts when two changes con
   await expect(combined).toHaveAttribute('title', /team\/backend\/x|backend\/x: a part starts at !14, which conflicts with the part before it \(!12, !13\)/)
   await combined.click()
   await page.getByTestId('file-docs/other.txt').click()
-  await expect(page.getByTestId('file-scope')).toContainText('stacked · backend/x · !12, !13')
+  await expect(page.getByTestId('stack-mrs')).toHaveText('!13')
+  await expect(page.getByTestId('file-header').getByTestId('stack-badge')).toContainText('1')
+  await expect(page.getByTestId('file-scope')).toHaveText(/New|Modified|Deleted/)
   // the second part is the conflicting change on its own
   await expect(page.getByText('Part 2 · !14')).toBeVisible()
   await expect(page.getByText('Part 1 · !12, !13')).toBeVisible()
   // by MR again: the same path stays open when it exists
   await page.getByRole('button', { name: 'Linear', exact: true }).click()
-  await expect(page.getByTestId('file-scope')).toContainText('!13 · backend/x')
+  await expect(page.getByTestId('file-scope')).toHaveAttribute('title', /!13 · backend\/x/)
   await app.close()
 })
 

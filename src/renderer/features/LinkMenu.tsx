@@ -26,14 +26,10 @@ export function LinkMenu(): React.JSX.Element | null {
     document.addEventListener('contextmenu', onContext)
     document.addEventListener('mousedown', close)
     document.addEventListener('keydown', close)
-    window.addEventListener('blur', close)
-    window.addEventListener('scroll', close, true)
     return () => {
       document.removeEventListener('contextmenu', onContext)
       document.removeEventListener('mousedown', close)
       document.removeEventListener('keydown', close)
-      window.removeEventListener('blur', close)
-      window.removeEventListener('scroll', close, true)
     }
   }, [])
 

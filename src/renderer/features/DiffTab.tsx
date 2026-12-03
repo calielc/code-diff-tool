@@ -1639,12 +1639,14 @@ function FileBody(props: {
             <span className="fdir">{dirOf(file.path)}</span>
             <strong>{nameOf(file.path)}</strong>
           </span>
+          {mr && mr.snapshot.info.state !== 'opened' && <span className="statechip">{STATE_CHIP[mr.snapshot.info.state] ?? mr.snapshot.info.state}</span>}
+          <span className="grow" />
           <span className={`filestatus ${file.status}`} data-testid="file-scope" title={entry.mrKey || stacked ? header : undefined}>
             {entry.mrKey || stacked ? STATUS_WORD[file.status] : header}
           </span>
-          {mr && mr.snapshot.info.state !== 'opened' && <span className="statechip">{STATE_CHIP[mr.snapshot.info.state] ?? mr.snapshot.info.state}</span>}
-          <span className="grow" />
-          {props.controls}
+          <span className="counts">
+            <span className="plus">+{lv.add}</span> <span className="minus">−{lv.del}</span>
+          </span>
         </div>
         <div className="fh2">
           {entry.mrKey && (
@@ -1686,22 +1688,23 @@ function FileBody(props: {
               {headLabel}
             </span>
           )}
-          {stacked && <StackBadge touchedBy={entry.touchedBy} />}
           {stacked && (
-            <span className="stackmrs mono" data-testid="stack-mrs">
-              {entry.touchedBy.map((t) => (
-                <span key={t.label} title={t.title}>
-                  {t.label}
-                </span>
-              ))}
+            <span className="stackgroup">
+              <StackBadge touchedBy={entry.touchedBy} />
+              <span className="stackmrs mono" data-testid="stack-mrs">
+                {entry.touchedBy.map((t) => (
+                  <span key={t.label} title={t.title}>
+                    {t.label}
+                  </span>
+                ))}
+              </span>
             </span>
           )}
           {!entry.mrKey && headLabel}
-          <span className="counts">
-            <span className="plus">+{lv.add}</span> <span className="minus">−{lv.del}</span>
-          </span>
           {commit && <span className="statechip commitonly">commit {commit.slice(0, 7)} only</span>}
           <SyntaxNotice notice={hl.notice} />
+          <span className="grow" />
+          {props.controls}
         </div>
       </div>
       {commit && (

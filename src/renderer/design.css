@@ -1775,11 +1775,42 @@ tr.foldrow td {
   background: color-mix(in srgb, var(--bad) 22%, var(--bg));
   color: var(--bad);
 }
+/* the stack badge and the change numbers are one group: the badge opens it, and each change number is a small chip inside it */
+.fileheader .stackgroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-sizing: border-box;
+  min-height: 29px;
+  padding: 0 4px 0 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.fileheader .stackgroup .stackbadge {
+  margin: 0;
+  padding: 0 2px 0 10px;
+  border: 0;
+  background: none;
+  font-size: 12.5px;
+}
 .fileheader .stackmrs {
   display: inline-flex;
-  gap: 6px;
+  align-items: center;
+  gap: 5px;
   font-size: 11.5px;
-  color: var(--muted);
+}
+.fileheader .stackmrs span {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 21px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  color: var(--fg);
+  background: var(--bg);
+  line-height: 1;
 }
 .filetree .treefoot {
   position: sticky;
@@ -1903,9 +1934,9 @@ tr.foldrow td {
   color: var(--muted);
   font-size: 11px;
 }
-/* the header of a file: the counts stand at the right of the second line */
-.fileheader .fh2 .counts {
-  margin-left: auto;
+/* the header of a file: the counts stand at the right of the first line, and the Layout buttons at the right of the second */
+.fileheader .fh1 .counts {
+  font-size: 12px;
 }
 /* the chat button floats above the review bar, so it never covers Submit review */
 .chatfab {
@@ -2206,4 +2237,103 @@ td.commentscell .muted {
 }
 .filetree .trow.group .count svg {
   display: none;
+}
+
+/* the rail breathes: more room between the items and inside them, a gap after the Diff group, and the key digit stays out of the way */
+.reviewbody > .tabs {
+  width: 112px;
+  gap: 6px;
+  padding-top: 8px;
+}
+.reviewbody > .tabs button {
+  gap: 5px;
+  padding: 12px 6px 10px;
+}
+.reviewbody > .tabs button.flavor {
+  gap: 2px;
+  padding: 7px 4px;
+}
+.reviewbody > .tabs .flavor + button:not(.flavor) {
+  margin-top: 10px;
+}
+.reviewbody > .tabs .tlabel {
+  font-size: 12.5px;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.reviewbody > .tabs button.flavor .tlabel {
+  font-size: 11.5px;
+}
+.reviewbody > .tabs .tmeta {
+  gap: 4px 10px;
+  margin-top: 2px;
+}
+.reviewbody > .tabs .tmeta .acdots {
+  gap: 6px;
+  margin-top: 4px;
+}
+.reviewbody > .tabs .tkey {
+  top: 6px;
+  right: 8px;
+  font-size: 10px;
+  opacity: 0.35;
+}
+.reviewbody > .tabs button:hover .tkey,
+.reviewbody > .tabs button.on .tkey {
+  opacity: 0.7;
+}
+
+/* the status word and the line counts keep fixed slots at the right of the first line, so they do not move from file to file */
+.fileheader .fh1 .filestatus {
+  flex: none;
+  min-width: 64px;
+  text-align: center;
+}
+.fileheader .fh1 .counts {
+  flex: none;
+  min-width: 56px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the commits of a change are one group, like the stack group: each commit is a small chip inside it, and the HEAD chip with its Viewed box closes it, because HEAD includes the commits before it */
+.fileheader .fh2 .commits {
+  box-sizing: border-box;
+  min-height: 29px;
+  gap: 5px;
+  padding: 0 4px 0 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.fileheader .fh2 .commits .commitchip:not(.headchip),
+.fileheader .fh2 .commits .morecommits {
+  box-sizing: border-box;
+  min-height: 21px;
+  padding: 0 9px 0 6px;
+  border-radius: 11px;
+  font-size: 11.5px;
+  line-height: 1;
+}
+.fileheader .fh2 .commits .morecommits {
+  padding: 0 6px;
+}
+.fileheader .fh2 .commits .headchip,
+.fileheader .fh2 .commits .headchip.on {
+  min-height: 0;
+  padding: 0 8px 0 6px;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 600;
+}
+/* a lone Viewed chip (a file with no commits) is as tall as the groups and the Layout buttons */
+.fileheader .fh2 > .headchip {
+  box-sizing: border-box;
+  min-height: 29px;
+  padding: 0 10px 0 8px;
+  border-radius: 15px;
+  font-size: 12px;
 }

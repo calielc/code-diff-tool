@@ -78,6 +78,12 @@ function mr(iid: number, base: string, head: string, created: string): Record<st
   }
 }
 
+/** The filters open in a popover that covers the top of the tree. Open it before a filter button is used. */
+async function openFilters(page: Page): Promise<void> {
+  const toggle = page.getByTestId('filters-toggle')
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+}
+
 async function open(s: Setup, iids: number[], fixture: Record<string, unknown>): Promise<{ app: ElectronApplication; page: Page }> {
   forge = await startFakeForge({ 'GET user': { json: { username: 'me' } }, ...(fixture as Record<string, any>) })
   const dir = join(s.root, '.code-diff', 'reviews', 'R-1')
@@ -137,6 +143,7 @@ test('shows files with git line numbers, binary and spaced paths, and the noise 
   await page.getByTestId('file-assets/icon.svg').click()
   await expect(page.locator('table.diff tr.add td.code').first()).toHaveText('<svg>')
   // the Types filter shows only the types that have files: Code, Tests and Config have none here
+  await openFilters(page)
   await expect(page.getByTestId('kind-images')).toContainText('2')
   await expect(page.getByTestId('kind-binary')).toContainText('1')
   await expect(page.getByTestId('kind-docs')).toContainText('2')
@@ -151,10 +158,13 @@ test('shows files with git line numbers, binary and spaced paths, and the noise 
   await expect(page.getByTestId('file-img.bin')).toBeVisible()
   await expect(page.getByTestId('file-assets/logo.png')).toHaveCount(0)
   await page.getByTestId('kind-binary').click()
+  await page.keyboard.press('Escape')
   await expect(page.getByTestId('file-src/a.txt')).toBeVisible()
   await page.getByTestId('file-img.bin').click()
   // "Everything" shows the whitespace-only file
+  await openFilters(page)
   await page.getByRole('button', { name: 'All', exact: true }).click()
+  await page.keyboard.press('Escape')
   await expect(page.getByTestId('file-ws.txt')).toBeVisible()
   await page.getByTestId('file-ws.txt').click()
   await expect(page.locator('table.diff tr.del td.code')).toHaveText('y')

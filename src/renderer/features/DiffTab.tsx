@@ -52,8 +52,8 @@ const nameOf = (p: string): string => p.slice(p.lastIndexOf('/') + 1)
 
 /** The three noise buttons. The ids are the internal level names (file 02 section 2). */
 const NOISE: { id: LevelName; label: string; hint: string }[] = [
-  { id: 'strict', label: 'Code', hint: 'Code only: hides blank lines, whitespace, imports, comments and mechanical modifiers' },
-  { id: 'basic', label: 'Mechanical', hint: 'Keep mechanical changes: hides blank lines, whitespace, imports and moved namespaces' },
+  { id: 'strict', label: 'Code only', hint: 'Code only: hides blank lines, whitespace, imports, comments and mechanical modifiers' },
+  { id: 'basic', label: '+ Mechanical', hint: 'Code and mechanical changes: hides blank lines, whitespace, imports and moved namespaces' },
   { id: 'raw', label: 'All', hint: "Everything: follows git's own diff" }
 ]
 
@@ -275,8 +275,24 @@ export function DiffTab(props: {
   )
   const [hideViewed, setHideViewed] = usePref(scope, key('hideViewed'), (v) => parseBool(v, false))
   const [onlyComments, setOnlyComments] = usePref(scope, key('onlyComments'), (v) => parseBool(v, false))
-  // The filters of the file panel fold into one area. The choice is the same for every review.
-  const [filtersOpen, setFiltersOpen] = usePref(GLOBAL, 'filtersOpen', (v) => parseBool(v, true))
+  // The filters open in a popover under the search line. It closes on a click outside and on Escape.
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const filterBarRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!filtersOpen) return
+    const away = (e: PointerEvent): void => {
+      if (!filterBarRef.current?.contains(e.target as Node)) setFiltersOpen(false)
+    }
+    const esc = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setFiltersOpen(false)
+    }
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [filtersOpen])
   // The Comments filter: files with open threads, files with resolved threads, both, or none (no filter)
   const [commentFilter, setCommentFilter] = usePref(
     scope,
@@ -407,7 +423,17 @@ export function DiffTab(props: {
   )
   const statusCount = (st: 'A' | 'M' | 'D'): number => shown.filter((e) => statusOf(e) === st).length
   // The counts of the Show buttons come from the shown files too.
-  const activeFilters = statuses.size + kinds.size + commentFilter.size + (hideViewed ? 1 : 0) + (onlyComments ? 1 : 0) + (filter.trim() ? 1 : 0)
+  const drop = <T,>(set: Set<T>, v: T): Set<T> => new Set([...set].filter((x) => x !== v))
+  const STATUS_LABEL = { A: 'New', M: 'Modified', D: 'Deleted' } as const
+  const COMMENT_LABEL = { open: 'Open comments', resolved: 'Resolved comments', notes: 'Notes' } as const
+  // One chip for each filter that is on. A click on a chip turns that filter off.
+  const chips: { id: string; label: string; off: () => void }[] = [
+    ...[...statuses].map((st) => ({ id: 'status-' + st, label: STATUS_LABEL[st], off: () => setStatuses((o) => drop(o, st)) })),
+    ...[...kinds].map((k) => ({ id: 'kind-' + k, label: FILE_KINDS.find((x) => x.id === k)?.label ?? String(k), off: () => setKinds((o) => drop(o, k)) })),
+    ...(hideViewed ? [{ id: 'hide-viewed', label: 'Unviewed', off: () => setHideViewed(false) }] : []),
+    ...(onlyComments ? [{ id: 'only-comments', label: 'Commented', off: () => setOnlyComments(false) }] : []),
+    ...[...commentFilter].map((c) => ({ id: 'comments-' + c, label: COMMENT_LABEL[c], off: () => setCommentFilter((o) => drop(o, c)) }))
+  ]
   const filtersOn = statuses.size > 0 || kinds.size > 0 || commentFilter.size > 0 || hideViewed || onlyComments
   const clearFilters = (): void => {
     setStatuses(new Set())
@@ -858,8 +884,8 @@ export function DiffTab(props: {
     threads: i.threads.filter((t) => commentFilter.size === 0 || commentFilter.has(commentKindOf(t)))
   }))
   const noiseGroup = (
-    <div className="fgroup" role="group" aria-label="Noise">
-      <span className="glabel">Noise</span>
+    <div className="fgroup" role="group" aria-label="Changes">
+      <span className="glabel">Changes</span>
       <span className="seg">
         {NOISE.map((n) => (
           <button key={n.id} className={level === n.id ? 'on' : ''} title={n.hint} onClick={() => setLevel(n.id)}>
@@ -900,121 +926,140 @@ export function DiffTab(props: {
             <div ref={setIndexHost} className="indexhost" />
           ) : (
             <>
-              <button
-                className="filtershead"
-                data-testid="filters-toggle"
-                aria-expanded={filtersOpen}
-                title={filtersOpen ? 'Fold the filters' : 'Show the filters'}
-                onClick={() => setFiltersOpen(!filtersOpen)}
-              >
-                <span aria-hidden="true">{filtersOpen ? '▾' : '▸'}</span> Filters
-                {activeFilters > 0 && (
-                  <span className="filtercount" data-testid="filters-active" title="Filters that are on">
-                    {activeFilters}
-                  </span>
-                )}
-              </button>
-              <div className="filefilters" hidden={!filtersOpen}>
-                <input aria-label="Filter files" placeholder="Filter files" value={filter} onChange={(e) => setFilter(e.target.value)} />
-                <div className="fgroup" role="group" aria-label="Status">
-                  <span className="glabel">Status</span>
-                  <span className="seg toggles">
-                    {(
-                      [
-                        ['A', 'New'],
-                        ['M', 'Modified'],
-                        ['D', 'Deleted']
-                      ] as const
-                    ).map(([st, label]) => (
-                      <button
-                        key={st}
-                        className={statuses.has(st) ? 'on' : ''}
-                        aria-pressed={statuses.has(st)}
-                        data-testid={'status-' + st}
-                        onClick={() => setStatuses((o) => (o.has(st) ? new Set([...o].filter((x) => x !== st)) : new Set(o).add(st)))}
-                      >
-                        {label} <small>{statusCount(st)}</small>
-                      </button>
-                    ))}
-                  </span>
+              <div className="filterbar" ref={filterBarRef}>
+                <div className="filterline">
+                  <input aria-label="Filter files" placeholder="Filter files" value={filter} onChange={(e) => setFilter(e.target.value)} />
+                  <button
+                    className={filtersOpen || chips.length > 0 ? 'filterbtn on' : 'filterbtn'}
+                    data-testid="filters-toggle"
+                    aria-expanded={filtersOpen}
+                    aria-haspopup="dialog"
+                    title={filtersOpen ? 'Close the filters' : 'Filter the files by status, type, viewed state and comments'}
+                    onClick={() => setFiltersOpen(!filtersOpen)}
+                  >
+                    Filter
+                    {chips.length > 0 && (
+                      <span className="filtercount" data-testid="filters-active" title="Filters that are on">
+                        {chips.length}
+                      </span>
+                    )}
+                  </button>
                 </div>
-                {kindOptions.length > 0 && (
-                  <div className="fgroup" role="group" aria-label="Type">
-                    <span className="glabel">Type</span>
-                    <span className="seg toggles">
-                      {kindOptions.map((k) => (
+                {filtersOpen && (
+                  <div className="filefilters" role="dialog" aria-label="Filters">
+                    <div className="fgroup" role="group" aria-label="Status">
+                      <span className="glabel">Status</span>
+                      <span className="seg toggles">
+                        {(
+                          [
+                            ['A', 'New'],
+                            ['M', 'Modified'],
+                            ['D', 'Deleted']
+                          ] as const
+                        ).map(([st, label]) => (
+                          <button
+                            key={st}
+                            className={statuses.has(st) ? 'on' : ''}
+                            aria-pressed={statuses.has(st)}
+                            data-testid={'status-' + st}
+                            onClick={() => setStatuses((o) => (o.has(st) ? new Set([...o].filter((x) => x !== st)) : new Set(o).add(st)))}
+                          >
+                            {label} <small>{statusCount(st)}</small>
+                          </button>
+                        ))}
+                      </span>
+                    </div>
+                    {kindOptions.length > 0 && (
+                      <div className="fgroup" role="group" aria-label="Type">
+                        <span className="glabel">Type</span>
+                        <span className="seg toggles">
+                          {kindOptions.map((k) => (
+                            <button
+                              key={k.id}
+                              className={kinds.has(k.id) ? 'on' : ''}
+                              aria-pressed={kinds.has(k.id)}
+                              data-testid={'kind-' + k.id}
+                              onClick={() => setKinds((o) => (o.has(k.id) ? new Set([...o].filter((x) => x !== k.id)) : new Set(o).add(k.id)))}
+                            >
+                              {k.label} <small>{k.count}</small>
+                            </button>
+                          ))}
+                        </span>
+                      </div>
+                    )}
+                    <div className="fgroup" role="group" aria-label="Show only">
+                      <span className="glabel">Show only</span>
+                      <span className="seg toggles">
                         <button
-                          key={k.id}
-                          className={kinds.has(k.id) ? 'on' : ''}
-                          aria-pressed={kinds.has(k.id)}
-                          data-testid={'kind-' + k.id}
-                          onClick={() => setKinds((o) => (o.has(k.id) ? new Set([...o].filter((x) => x !== k.id)) : new Set(o).add(k.id)))}
+                          className={hideViewed ? 'on' : ''}
+                          aria-pressed={hideViewed}
+                          data-testid="hide-viewed"
+                          title="Show only the files that you did not mark as viewed yet"
+                          onClick={() => setHideViewed(!hideViewed)}
                         >
-                          {k.label} <small>{k.count}</small>
+                          Unviewed <small>{shown.length - viewedFiles}</small>
                         </button>
-                      ))}
-                    </span>
+                        <button
+                          className={onlyComments ? 'on' : ''}
+                          aria-pressed={onlyComments}
+                          data-testid="only-comments"
+                          title="Show only the files that have comments or drafts"
+                          onClick={() => setOnlyComments(!onlyComments)}
+                        >
+                          Commented <small>{commentedFiles}</small>
+                        </button>
+                      </span>
+                    </div>
+                    <div className="fgroup" role="group" aria-label="Comments">
+                      <span className="glabel">Comments</span>
+                      <span className="seg toggles">
+                        {(
+                          [
+                            ['open', 'Open'],
+                            ['resolved', 'Resolved'],
+                            ['notes', 'Notes']
+                          ] as const
+                        ).map(([id, label]) => (
+                          <button
+                            key={id}
+                            className={commentFilter.has(id) ? 'on' : ''}
+                            aria-pressed={commentFilter.has(id)}
+                            data-testid={'comments-' + id}
+                            title={
+                              id === 'open'
+                                ? 'Files and threads with open comments'
+                                : id === 'resolved'
+                                  ? 'Files and threads with resolved comments'
+                                  : 'Notes: plain comments on the change itself, which are not threads and cannot be resolved'
+                            }
+                            onClick={() => setCommentFilter((o) => (o.has(id) ? new Set([...o].filter((x) => x !== id)) : new Set(o).add(id)))}
+                          >
+                            {label} <small>{threadTotals[id]}</small>
+                          </button>
+                        ))}
+                      </span>
+                    </div>
+                    {noiseGroup}
                   </div>
                 )}
-                <div className="fgroup" role="group" aria-label="Show only">
-                  <span className="glabel">Show only</span>
-                  <span className="seg toggles">
-                    <button
-                      className={hideViewed ? 'on' : ''}
-                      aria-pressed={hideViewed}
-                      data-testid="hide-viewed"
-                      title="Show only the files that you did not mark as viewed yet"
-                      onClick={() => setHideViewed(!hideViewed)}
-                    >
-                      Unviewed <small>{shown.length - viewedFiles}</small>
-                    </button>
-                    <button
-                      className={onlyComments ? 'on' : ''}
-                      aria-pressed={onlyComments}
-                      data-testid="only-comments"
-                      title="Show only the files that have comments or drafts"
-                      onClick={() => setOnlyComments(!onlyComments)}
-                    >
-                      Commented <small>{commentedFiles}</small>
-                    </button>
-                  </span>
-                </div>
-                <div className="fgroup" role="group" aria-label="Comments">
-                  <span className="glabel">Comments</span>
-                  <span className="seg toggles">
-                    {(
-                      [
-                        ['open', 'Open'],
-                        ['resolved', 'Resolved'],
-                        ['notes', 'Notes']
-                      ] as const
-                    ).map(([id, label]) => (
-                      <button
-                        key={id}
-                        className={commentFilter.has(id) ? 'on' : ''}
-                        aria-pressed={commentFilter.has(id)}
-                        data-testid={'comments-' + id}
-                        title={
-                          id === 'open'
-                            ? 'Files and threads with open comments'
-                            : id === 'resolved'
-                              ? 'Files and threads with resolved comments'
-                              : 'Notes: plain comments on the change itself, which are not threads and cannot be resolved'
-                        }
-                        onClick={() => setCommentFilter((o) => (o.has(id) ? new Set([...o].filter((x) => x !== id)) : new Set(o).add(id)))}
-                      >
-                        {label} <small>{threadTotals[id]}</small>
-                      </button>
-                    ))}
-                  </span>
-                </div>
-                {noiseGroup}
-                {filtersOn && (
-                  <button className="link" data-testid="clear-filters" title="Turn every filter off" onClick={clearFilters}>
-                    Clear filters
-                  </button>
-                )}
               </div>
+              {(chips.length > 0 || filter.trim() !== '') && (
+                <div className="filterchips" data-testid="filter-chips">
+                  <span className="muted filtercount-text" data-testid="filter-result">
+                    {visible.length} of {shown.length} files
+                  </span>
+                  {chips.map((c) => (
+                    <button key={c.id} className="chip" data-testid={'chip-' + c.id} title={`Turn off ${c.label}`} onClick={c.off}>
+                      {c.label} <span aria-hidden="true">×</span>
+                    </button>
+                  ))}
+                  {filtersOn && (
+                    <button className="link" data-testid="clear-filters" title="Turn every filter off" onClick={clearFilters}>
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              )}
               <ul className="tree" data-testid="tree">
                 {tree.map((n) => row(n, 0))}
               </ul>

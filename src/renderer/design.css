@@ -2231,14 +2231,6 @@ td.commentscell .muted {
   font-size: 9px;
   color: var(--muted);
 }
-/* a group row (a change request or a stacked part) has a long name, so its file count has no icon and little padding */
-.filetree .trow.group .count {
-  padding: 0 4px;
-}
-.filetree .trow.group .count svg {
-  display: none;
-}
-
 /* the rail breathes: more room between the items and inside them, a gap after the Diff group, and the key digit stays out of the way */
 .reviewbody > .tabs {
   width: 112px;
@@ -2352,4 +2344,85 @@ tr.minegroup.subgroup td {
   color: var(--accent);
   font-size: 10px;
   font-weight: 700;
+}
+
+/* ---- the file filters: one search line with a Filter button, a popover for the groups, and chips for what is on ---- */
+.filetree .filterbar {
+  position: relative;
+  margin: 0 0 6px;
+}
+.filterline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.filterline > input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  font-size: 12.5px;
+}
+.filterline .filterbtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+.filterline .filterbtn:hover,
+.filterline .filterbtn.on {
+  background: var(--seg-on);
+  color: var(--accent);
+}
+.filetree .filterbar .filefilters:not([hidden]) {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+.filterchips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 8px;
+  font-size: 11.5px;
+}
+.filterchips .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 21px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-size: 11.5px;
+}
+.filterchips .chip:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* a change request row has a long name, so at the narrowest pane its file count drops the icon to leave room for the name */
+@container (max-width: 260px) {
+  .filetree .trow.group .count svg {
+    display: none;
+  }
 }

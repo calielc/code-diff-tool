@@ -125,6 +125,12 @@ async function toDiff(page: Page): Promise<void> {
   await expect(page.locator('table.diff tr.add')).toBeVisible()
 }
 
+/** The filters open in a popover that covers the top of the tree. Open it before a filter button is used. */
+async function openFilters(page: Page): Promise<void> {
+  const toggle = page.getByTestId('filters-toggle')
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+}
+
 // The writes the app sent, in order, as the fake server saw them.
 const bodies = (_s?: Setup): { method: string; endpoint: string; body: any }[] =>
   (forge?.bodies ?? []).map((c) => ({ method: c.method, endpoint: c.endpoint, body: c.body }))
@@ -228,6 +234,7 @@ test('Unviewed and Commented are toggle buttons in the Show only group, with cou
   const group = page.getByRole('group', { name: 'Show only' })
   const hide = group.getByTestId('hide-viewed')
   const only = group.getByTestId('only-comments')
+  await openFilters(page)
 
   // The two buttons sit in the same kind of group as Status and Type, and show a count. Comments has Open, Resolved and Notes.
   await expect(group.getByRole('button')).toHaveText([/^Unviewed/, /^Commented/])
@@ -240,6 +247,7 @@ test('Unviewed and Commented are toggle buttons in the Show only group, with cou
 
   // Unviewed counts the files that are not viewed, and shows only them when it is on
   await page.getByTestId('viewed-now').check()
+  await openFilters(page)
   await expect(hide.locator('small')).toHaveText('0')
   await hide.click()
   await expect(hide).toHaveAttribute('aria-pressed', 'true')
@@ -254,24 +262,26 @@ test('Unviewed and Commented are toggle buttons in the Show only group, with cou
   await app.close()
 })
 
-test('Noise and the file filters stand in the file panel, Layout in the header of the file, and Clear filters turns every filter off', async () => {
+test('The Changes level and the file filters stand in the file panel, Layout in the header of the file, and Clear filters turns every filter off', async () => {
   const s = setup()
   const { app, page } = await open(s, fixtures(s, { [`GET ${EP(12)}/discussions`]: { json: [thread('d', 72, 'bob', 'a note')] } }))
   await toDiff(page)
 
-  // Noise and the filters of the files are in the file panel. Layout is in the one header of the diff panel, and there is no toolbar.
+  // The Changes level and the filters of the files are in the file panel. Layout is in the one header of the diff panel, and there is no toolbar.
+  await expect(page.getByTestId('filters-toggle')).toHaveAttribute('aria-expanded', 'false')
+  await openFilters(page)
   const filters = page.locator('.filetree .filefilters .fgroup')
   expect(((await filters.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') ?? ''))) as string[]).filter((g) => g !== 'Type')).toEqual([
     'Status',
     'Show only',
     'Comments',
-    'Noise'
+    'Changes'
   ])
   await expect(page.locator('.difftoolbar')).toHaveCount(0)
   expect(await page.locator('.fileheader .fgroup').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))).toEqual(['Layout'])
 
   // The noise and layout buttons have short names
-  await expect(page.getByRole('group', { name: 'Noise' }).getByRole('button')).toHaveText(['Code', 'Mechanical', 'All'])
+  await expect(page.getByRole('group', { name: 'Changes' }).getByRole('button')).toHaveText(['Code only', '+ Mechanical', 'All'])
   await expect(page.getByRole('group', { name: 'Layout' }).getByRole('button')).toHaveText(['Inline', 'Split', 'Full'])
 
   // With no filter on there is no Clear button. A filter that hides the file shows it, and Clear brings the file back.
@@ -279,32 +289,47 @@ test('Noise and the file filters stand in the file panel, Layout in the header o
   await page.getByTestId('status-D').click()
   await expect(page.getByTestId('file-src/a.txt')).toHaveCount(0)
   await page.getByTestId('only-comments').click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('filter-result')).toHaveText(/^\d+ of \d+ files$/)
   await expect(page.getByTestId('clear-filters')).toBeVisible()
   await page.getByTestId('clear-filters').click()
   await expect(page.getByTestId('file-src/a.txt')).toHaveCount(1)
   await expect(page.getByTestId('clear-filters')).toHaveCount(0)
+  await openFilters(page)
   await expect(page.getByTestId('status-D')).toHaveAttribute('aria-pressed', 'false')
   await expect(page.getByTestId('only-comments')).toHaveAttribute('aria-pressed', 'false')
   await app.close()
 })
 
-test('the filters fold into one area that says how many filters are on, and the fold is kept', async () => {
+test('the filters open in a popover, and the filters that are on show as chips that turn them off', async () => {
   const s = setup()
   const { app, page } = await open(s, fixtures(s, { [`GET ${EP(12)}/discussions`]: { json: [thread('d', 72, 'bob', 'a note')] } }))
   await toDiff(page)
+  // The popover starts closed, so the tree has the whole pane, and no chip shows while no filter is on.
+  await expect(page.getByTestId('filters-toggle')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId('status-D')).toHaveCount(0)
   await expect(page.getByTestId('filters-active')).toHaveCount(0)
+  await expect(page.getByTestId('filter-chips')).toHaveCount(0)
+  await openFilters(page)
   await page.getByTestId('status-D').click()
   await page.getByTestId('only-comments').click()
   await expect(page.getByTestId('filters-active')).toHaveText('2')
-  await page.getByTestId('filters-toggle').click()
-  await expect(page.getByTestId('filters-toggle')).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByRole('group', { name: 'Noise' })).toBeHidden()
-  await expect(page.getByTestId('status-D')).toBeHidden()
-  await expect(page.getByTestId('filters-active')).toHaveText('2') // a folded filter still counts
+  // Escape closes the popover, and the filters stay on as chips
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('status-D')).toHaveCount(0)
+  await expect(page.getByTestId('filters-active')).toHaveText('2')
+  await expect(page.getByTestId('chip-status-D')).toHaveText(/Deleted/)
+  await expect(page.getByTestId('chip-only-comments')).toHaveText(/Commented/)
   await expect(page.getByTestId('tree')).toBeVisible()
-  await page.getByTestId('filters-toggle').click()
-  await expect(page.getByRole('group', { name: 'Noise' })).toBeVisible()
+  // A click outside closes it too
+  await openFilters(page)
   await expect(page.getByTestId('status-D')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('tree').click({ position: { x: 4, y: 300 }, force: true })
+  await expect(page.getByTestId('status-D')).toHaveCount(0)
+  // A chip turns its filter off
+  await page.getByTestId('chip-status-D').click()
+  await expect(page.getByTestId('chip-status-D')).toHaveCount(0)
+  await expect(page.getByTestId('filters-active')).toHaveText('1')
   await app.close()
 })
 
@@ -314,6 +339,7 @@ test('the Open filter of the comments shows only the open threads, and another p
   const { app, page } = await open(s, fixtures(s, { [`GET ${EP(12)}/discussions`]: { json: [resolved, thread('d', 72, 'bob', 'new one')] } }))
   await toDiff(page)
   await expect(page.getByTestId('thread')).toHaveCount(2)
+  await openFilters(page)
   await page.getByTestId('comments-open').click()
   await expect(page.getByTestId('thread')).toHaveCount(1)
   await page
@@ -449,7 +475,9 @@ test('shows the comments on the change itself above the file when its change req
   await toDiff(page)
   const box = page.getByTestId('conversation')
   await expect(box).toHaveCount(0)
+  await openFilters(page)
   await expect(page.getByTestId('comments-open')).toContainText('1')
+  await page.keyboard.press('Escape')
   await page.locator('.trow.group').click()
   await expect(box).toContainText('Threads')
   await expect(box.locator('.snippet')).toHaveText('Please also update the docs')
@@ -491,10 +519,13 @@ test('the Notes filter shows only the plain comments of the change, and the thre
   }
   const { app, page } = await open(s, fixtures(s, { [`GET ${EP(12)}/discussions`]: { json: [thread('c', 71, 'bob', 'a thread'), note] } }))
   await toDiff(page)
+  await openFilters(page)
   await expect(page.getByTestId('comments-notes')).toContainText('1')
   await expect(page.getByTestId('comments-open')).toContainText('1')
+  await page.keyboard.press('Escape')
   await page.locator('.trow.group').click()
   await expect(page.getByTestId('conversation')).toContainText('Looks fine overall')
+  await openFilters(page)
   await page.getByTestId('comments-open').click()
   await expect(page.getByTestId('conversation')).toHaveCount(0)
   await page.getByTestId('comments-open').click()

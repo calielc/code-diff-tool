@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { approvalCounts, groupRows, stateCounts, type ChangeRow, type RowGroupMode } from '@shared/mr-rows'
+import { approvalCounts, groupTree, stateCounts, toggleMode, type ChangeRow, type ReviewRef, type RowGroup, type RowGroupMode } from '@shared/mr-rows'
 import {
   commentsCell,
   compareValues,
@@ -47,7 +47,8 @@ const GROUP_MODES: [RowGroupMode, string][] = [
   ['repo', 'Repository'],
   ['state', 'State'],
   ['approval', 'Approval'],
-  ['updated', 'Updated']
+  ['updated', 'Updated'],
+  ['review', 'In review']
 ]
 /** Small icons of the state actions. Ready is a circle with a check, draft is a pencil on a dashed circle. */
 const ACTION_ICON: Record<'mark-ready' | 'mark-draft', React.JSX.Element> = {
@@ -403,8 +404,11 @@ export interface ChangesTableProps {
   onSort: (key: MrSortKey) => void
   filters: MrFilters
   onFilters: (next: MrFilters) => void
-  groupMode: RowGroupMode
-  onGroupMode: (mode: RowGroupMode) => void
+  /** The group levels, outermost first: none, one or two modes. */
+  groupModes: RowGroupMode[]
+  onGroupModes: (modes: RowGroupMode[]) => void
+  /** The review that holds a change. A table that has it offers the group mode In review, and a table that has not does not. */
+  reviewOf?: (row: ChangeRow) => ReviewRef | null
   /** The collapsed group keys, when the caller keeps them (for example one set for each tab). Without it, the table keeps them itself. */
   collapsed?: Set<string>
   onCollapsed?: (next: Set<string>) => void
@@ -487,7 +491,7 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
     sort
       ? compareValues(mrSortValue(sortRows.get(a.id)!, sort.key), mrSortValue(sortRows.get(b.id)!, sort.key)) * (sort.dir === 'asc' ? 1 : -1)
       : position.get(a.id)! - position.get(b.id)!
-  const groups = groupRows(rows, props.groupMode, compare, filters)
+  const groups = groupTree(rows, props.groupModes, compare, filters, Date.now(), props.reviewOf)
   const shown = groups.reduce((n, g) => n + g.rows.length, 0)
 
   const counts = stateCounts(rows)
@@ -538,16 +542,31 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
           </div>
           <span className="toollabel">Group by</span>
           <div className="seg" role="group" aria-label="Group the list" data-testid="group-mode">
-            {GROUP_MODES.map(([mode, label]) => (
-              <button
-                key={mode}
-                className={props.groupMode === mode ? 'on' : ''}
-                aria-pressed={props.groupMode === mode}
-                onClick={() => props.onGroupMode(mode)}
-              >
-                {label}
-              </button>
-            ))}
+            {GROUP_MODES.filter(([mode]) => mode !== 'review' || props.reviewOf).map(([mode, label]) => {
+              const level = props.groupModes.indexOf(mode)
+              const on = mode === 'none' ? props.groupModes.length === 0 : level >= 0
+              return (
+                <button
+                  key={mode}
+                  className={on ? 'on' : ''}
+                  aria-pressed={on}
+                  aria-label={label}
+                  title={
+                    mode === 'none'
+                      ? 'Show one list, with no groups'
+                      : on
+                        ? 'Click to take this group away'
+                        : props.groupModes.length === 0
+                          ? 'Group the rows'
+                          : 'Group the rows inside each group, as a second level'
+                  }
+                  onClick={() => props.onGroupModes(toggleMode(props.groupModes, mode))}
+                >
+                  {label}
+                  {on && mode !== 'none' && props.groupModes.length > 1 && <small className="level">{level + 1}</small>}
+                </button>
+              )
+            })}
           </div>
         </div>
       </div>
@@ -576,27 +595,8 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
           )}
           {groups.map((g) => {
             const open = g.key === null || !collapsed.has(g.key)
-            const name = groupName(g.label, g.state)
-            return [
-              g.key !== null && g.rows.length > 0 && (
-                <tr key={g.key} className="minegroup" data-testid="group-row">
-                  <td colSpan={columnCount}>
-                    <button
-                      className="chevbtn"
-                      data-testid="group-toggle"
-                      aria-expanded={open}
-                      aria-label={`${open ? 'Collapse' : 'Expand'} the ${name} group`}
-                      onClick={() => toggle(g.key as string)}
-                    >
-                      {open ? '▴' : '▾'}
-                    </button>
-                    <button className="link" onClick={() => toggle(g.key as string)}>
-                      {`${name} · ${g.rows.length}`}
-                    </button>
-                  </td>
-                </tr>
-              ),
-              ...(open ? g.rows : []).map((row) => (
+            const rowsOf = (list: ChangeRow[]): React.ReactNode[] =>
+              list.map((row) => (
                 <tr key={row.id} data-testid={`mr-${row.id}`} data-url={row.url}>
                   {props.leading && <td>{props.leading.cell(row)}</td>}
                   {COLUMN_DEFS.map((c) => (
@@ -605,6 +605,35 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
                   {props.trailing && <td>{props.trailing.cell(row)}</td>}
                 </tr>
               ))
+            const header = (group: RowGroup, sub: boolean): React.ReactNode => {
+              const name = groupName(group.label, group.state)
+              const isOpen = !collapsed.has(group.key as string)
+              return (
+                <tr key={group.key} className={sub ? 'minegroup subgroup' : 'minegroup'} data-testid={sub ? 'subgroup-row' : 'group-row'}>
+                  <td colSpan={columnCount}>
+                    <button
+                      className="chevbtn"
+                      data-testid="group-toggle"
+                      aria-expanded={isOpen}
+                      aria-label={`${isOpen ? 'Collapse' : 'Expand'} the ${name} group`}
+                      onClick={() => toggle(group.key as string)}
+                    >
+                      {isOpen ? '▴' : '▾'}
+                    </button>
+                    <button className="link" onClick={() => toggle(group.key as string)}>
+                      {`${name} · ${group.rows.length}`}
+                    </button>
+                  </td>
+                </tr>
+              )
+            }
+            return [
+              g.key !== null && g.rows.length > 0 && header(g, false),
+              ...(open
+                ? g.children
+                  ? g.children.flatMap((c) => [c.rows.length > 0 && header(c, true), ...(collapsed.has(c.key as string) ? [] : rowsOf(c.rows))])
+                  : rowsOf(g.rows)
+                : [])
             ]
           })}
         </tbody>

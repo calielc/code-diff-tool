@@ -203,7 +203,11 @@ const sequence = async (page: Page): Promise<(string | number)[]> =>
 
 const groupRow = (page: Page, name: string): Locator => page.getByTestId('group-row').filter({ hasText: new RegExp(`^\\s*[▴▾]?\\s*${name}\\s*·`) })
 const modes = (page: Page): Locator => page.getByTestId('group-mode')
-const setMode = (page: Page, name: string): Promise<void> => modes(page).getByRole('button', { name, exact: true }).click()
+/** Group by one mode only. The buttons toggle two levels, so the levels are cleared first, unless the choice is No group. */
+const setMode = async (page: Page, name: string): Promise<void> => {
+  if (name !== 'No group') await modes(page).getByRole('button', { name: 'No group', exact: true }).click()
+  await modes(page).getByRole('button', { name, exact: true }).click()
+}
 
 test.describe('the columns', () => {
   test('are Repo, MR, Stack, Title, Pipeline, Author, Reviewers, Approved by, Your review, Comments, Created, Updated, Merged, State, each with a sort button', async () => {
@@ -631,7 +635,7 @@ test.describe('the group buttons', () => {
     // Assert: the first review keeps its choice
     await expect(modes(page).getByRole('button', { name: 'Repository', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByTestId('group-row')).toHaveCount(2)
-    expect(savedScopes(ud)['review:R-1']?.['mrGroup']).toBe('repo')
+    expect(savedScopes(ud)['review:R-1']?.['mrGroup']).toEqual(['repo'])
 
     // Assert: the other review starts with No group, and the first one is not changed by it
     await page.reload()
@@ -640,7 +644,7 @@ test.describe('the group buttons', () => {
     await expect(page.getByTestId('mrs-summary')).toBeVisible(WAIT)
     await expect(modes(page).getByRole('button', { name: 'No group', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByTestId('group-row')).toHaveCount(0)
-    expect(savedScopes(ud)['review:R-1']?.['mrGroup']).toBe('repo')
+    expect(savedScopes(ud)['review:R-1']?.['mrGroup']).toEqual(['repo'])
     await app.close()
   })
 })

@@ -2337,3 +2337,19 @@ td.commentscell .muted {
   border-radius: 15px;
   font-size: 12px;
 }
+
+/* two levels of groups: the header of a sub-group is indented and lighter, and a lit group button shows its level, 1 or 2 */
+tr.minegroup.subgroup td {
+  padding-left: 28px;
+  font-weight: 500;
+  background: var(--bg);
+}
+.seg button .level {
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+}

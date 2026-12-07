@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { DEFAULT_MINE_APPROVALS, DEFAULT_MINE_STATES, type MineItem, type MineRole } from '@shared/my-changes'
 import { reviewLabelFull, reviewMrKey, type ReviewSummary } from '@shared/review'
 import { parseChangeUrl } from '@shared/provider'
-import { rowFromMine, rowFromSnapshot, type ChangeRow, type RowGroupMode } from '@shared/mr-rows'
+import { rowFromMine, rowFromSnapshot, type ChangeRow, type ReviewRef, type RowGroupMode } from '@shared/mr-rows'
 import { SORT_KEYS, type MrFilters, type MrSortKey } from '@shared/mr-table'
-import { parseChoice, parseFlags, parseList, parseSort } from '@shared/view-prefs'
+import { parseFlags, parseGroupModes, parseList, parseSort } from '@shared/view-prefs'
 import { api } from '../api'
 import { HOME, readPref, savePref } from '../prefs'
 import { useAvatars } from './ui'
@@ -23,12 +23,12 @@ function rowOf(item: MineItem, viewer: string, answer: Answer | undefined): Chan
 
 interface ListView {
   filters: MrFilters
-  mode: RowGroupMode
+  modes: RowGroupMode[]
   sort: TableSort
   collapsed: Set<string>
 }
 const DEFAULT_SORT: TableSort = { key: 'updated', dir: 'desc' }
-const GROUP_MODES: RowGroupMode[] = ['none', 'repo', 'state', 'approval', 'updated']
+const GROUP_MODES: RowGroupMode[] = ['none', 'repo', 'state', 'approval', 'updated', 'review']
 
 /** The view of a tab as the settings file kept it. A part that is missing or has an old shape takes its default. */
 function savedView(role: MineRole): ListView {
@@ -37,7 +37,7 @@ function savedView(role: MineRole): ListView {
     const filters = (typeof saved['filters'] === 'object' && saved['filters'] !== null ? saved['filters'] : {}) as Record<string, unknown>
     return {
       filters: { states: parseFlags(filters['states'], DEFAULT_MINE_STATES), approvals: parseFlags(filters['approvals'], DEFAULT_MINE_APPROVALS) },
-      mode: parseChoice(saved['mode'], GROUP_MODES, 'state'),
+      modes: parseGroupModes(saved['modes'] ?? saved['mode'], GROUP_MODES, ['state']),
       sort: parseSort(saved['sort'], SORT_KEYS, DEFAULT_SORT) ?? DEFAULT_SORT,
       collapsed: new Set(parseList(saved['collapsed']))
     }
@@ -58,7 +58,7 @@ export function MineList(props: {
   const { data, answers, request, refresh, reread, reload } = props.mine
   // Each tab has its own filters, group mode, sort and collapsed groups. The settings file keeps them, so the tab opens as it was left.
   const [views, setViews] = useState<Record<MineRole, ListView>>(() => ({ assigned: savedView('assigned'), reviewer: savedView('reviewer') }))
-  const { filters, mode, sort, collapsed } = views[props.role]
+  const { filters, modes, sort, collapsed } = views[props.role]
   const patch = (change: Partial<ListView>): void =>
     setViews((v) => {
       const next = { ...v[props.role], ...change }
@@ -66,7 +66,7 @@ export function MineList(props: {
       return { ...v, [props.role]: next }
     })
   const setFilters = (next: MrFilters): void => patch({ filters: next })
-  const setMode = (next: RowGroupMode): void => patch({ mode: next })
+  const setModes = (next: RowGroupMode[]): void => patch({ modes: next })
   const [busy, setBusy] = useState<Record<string, RowAction>>({})
   const [errors, setErrors] = useState<Record<string, RowError>>({})
   const [submitFor, setSubmitFor] = useState<string | null>(null)
@@ -116,9 +116,17 @@ export function MineList(props: {
       for (const key of r.mrKeys) map.set(key, [...(map.get(key) ?? []), r])
     return map
   }, [props.reviews])
-  const reviewCell = (row: ChangeRow): React.ReactNode => {
+  const reviewsOfRow = (row: ChangeRow): ReviewSummary[] => {
     const ref = parseChangeUrl(row.url)
-    const found = ref ? (reviewsOf.get(reviewMrKey({ host: ref.host, project: ref.project, iid: ref.iid })) ?? []) : []
+    return ref ? (reviewsOf.get(reviewMrKey({ host: ref.host, project: ref.project, iid: ref.iid })) ?? []) : []
+  }
+  // A change that more than one review holds goes in the group of the review that was opened last.
+  const reviewRefOf = (row: ChangeRow): ReviewRef | null => {
+    const newest = reviewsOfRow(row)[0]
+    return newest ? { key: newest.slug, label: reviewLabelFull(newest.id, newest.title) } : null
+  }
+  const reviewCell = (row: ChangeRow): React.ReactNode => {
+    const found = reviewsOfRow(row)
     if (found.length === 0) return <span className="muted">-</span>
     return (
       <span className="inreview">
@@ -167,8 +175,9 @@ export function MineList(props: {
         onFilters={setFilters}
         collapsed={collapsed}
         onCollapsed={(next) => patch({ collapsed: next })}
-        groupMode={mode}
-        onGroupMode={setMode}
+        groupModes={modes}
+        onGroupModes={setModes}
+        reviewOf={reviewRefOf}
         leading={{
           header: '',
           cell: (row) => (

@@ -2,7 +2,19 @@ import { describe, expect, it } from 'vitest'
 import type { ChangeInfo, ChangeSnapshot, ChangeState } from '../src/shared/provider'
 import { DEFAULT_MINE_APPROVALS, DEFAULT_MINE_STATES, type MineItem, type MineState } from '../src/shared/my-changes'
 import { mrStateKey, type MrFilters, type MrStateKey } from '../src/shared/mr-table'
-import { approvalCounts, groupRows, mineRows, rowApproved, rowFromMine, rowStateKey, stateCounts, updateBucket, type ChangeRow } from '../src/shared/mr-rows'
+import {
+  approvalCounts,
+  groupRows,
+  groupTree,
+  mineRows,
+  rowApproved,
+  rowFromMine,
+  rowStateKey,
+  stateCounts,
+  toggleMode,
+  updateBucket,
+  type ChangeRow
+} from '../src/shared/mr-rows'
 
 const mineItem = (n: number, over: Partial<MineItem> = {}): MineItem => ({
   provider: 'gitlab',
@@ -475,6 +487,116 @@ describe('groupRows in updated mode', () => {
     // Act and assert
     expect(updateBucket(new Date('2026-11-26T00:05:00').toISOString(), NOW)).toBe('today')
     expect(updateBucket(new Date('2026-11-25T23:55:00').toISOString(), NOW)).toBe('days')
+  })
+})
+
+describe('groupRows in review mode', () => {
+  const REVIEWS: Record<number, { key: string; label: string }> = {
+    1: { key: 'zeta', label: 'Z-9 - Last review' },
+    2: { key: 'alpha', label: 'A-1' },
+    3: { key: 'zeta', label: 'Z-9 - Last review' }
+  }
+  const reviewOf = (r: ChangeRow): { key: string; label: string } | null => REVIEWS[r.iid] ?? null
+
+  it('puts each change in the group of its review, ordered by the label, and the changes in no review last', () => {
+    // Arrange
+    const rows = [row(1), row(2), row(3), row(4)]
+
+    // Act
+    const groups = groupRows(rows, 'review', NO_ORDER, ALL_ON, Date.now(), reviewOf)
+
+    // Assert
+    expect(groups.map((g) => [g.key, g.label, iids(g.rows).sort()])).toEqual([
+      ['review:in:alpha', 'A-1', [2]],
+      ['review:in:zeta', 'Z-9 - Last review', [1, 3]],
+      ['review:none', 'In no review', [4]]
+    ])
+  })
+
+  it('puts every change in the group In no review when no review is known, and leaves out the empty groups', () => {
+    // Act
+    const groups = groupRows([row(1), row(2)], 'review', NO_ORDER, ALL_ON)
+
+    // Assert
+    expect(groups.map((g) => [g.key, iids(g.rows).sort()])).toEqual([['review:none', [1, 2]]])
+    expect(groupRows([], 'review', NO_ORDER, ALL_ON, Date.now(), reviewOf)).toEqual([])
+  })
+
+  it('shows a change in one group only, and applies the filters before it groups', () => {
+    // Arrange
+    const rows = [row(1, { state: 'merged' }), row(2), row(3)]
+
+    // Act
+    const groups = groupRows(rows, 'review', NO_ORDER, OPEN_ONLY, Date.now(), reviewOf)
+
+    // Assert
+    expect(groups.map((g) => [g.key, iids(g.rows)])).toEqual([
+      ['review:in:alpha', [2]],
+      ['review:in:zeta', [3]]
+    ])
+  })
+})
+
+describe('groupTree', () => {
+  const rows = [row(1), row(2, { state: 'merged' }), row(3), row(4, { state: 'merged', project: 'team/other' })]
+
+  it('with one mode gives the groups of that mode, with no sub-groups', () => {
+    // Act
+    const groups = groupTree(rows, ['state'], NO_ORDER, ALL_ON)
+
+    // Assert
+    expect(groups.map((g) => [g.key, iids(g.rows).sort(), g.children])).toEqual([
+      ['state:opened', [1, 3], undefined],
+      ['state:merged', [2, 4], undefined]
+    ])
+  })
+
+  it('with two modes splits the rows of each group again, and a sub-group key starts with the key of its group', () => {
+    // Act
+    const groups = groupTree(rows, ['state', 'repo'], NO_ORDER, ALL_ON)
+
+    // Assert
+    expect(groups.map((g) => [g.key, iids(g.rows).sort()])).toEqual([
+      ['state:opened', [1, 3]],
+      ['state:merged', [2, 4]]
+    ])
+    expect(groups[0].children?.map((c) => [c.key, c.label, iids(c.rows)])).toEqual([['state:opened>repo:gitlab.com/team/backend/x', 'team/backend/x', [1, 3]]])
+    expect(groups[1].children?.map((c) => [c.key, iids(c.rows)])).toEqual([
+      ['state:merged>repo:gitlab.com/team/backend/x', [2]],
+      ['state:merged>repo:gitlab.com/team/other', [4]]
+    ])
+  })
+
+  it('leaves out a mode none and every mode after the second, and with no mode gives one group without key', () => {
+    // Act and assert
+    expect(groupTree(rows, ['none', 'state'], NO_ORDER, ALL_ON).map((g) => g.key)).toEqual(['state:opened', 'state:merged'])
+    expect(groupTree(rows, ['state', 'repo', 'approval'], NO_ORDER, ALL_ON)[0].children?.[0].key).toBe('state:opened>repo:gitlab.com/team/backend/x')
+    expect(groupTree(rows, [], NO_ORDER, ALL_ON).map((g) => [g.key, iids(g.rows).length])).toEqual([[null, 4]])
+  })
+
+  it('applies the filters once, so a sub-group never holds a row that a filter hides', () => {
+    // Act
+    const groups = groupTree(rows, ['repo', 'state'], NO_ORDER, OPEN_ONLY)
+
+    // Assert
+    expect(groups.map((g) => [g.key, iids(g.rows)])).toEqual([['repo:gitlab.com/team/backend/x', [1, 3]]])
+    expect(groups[0].children?.map((c) => c.key)).toEqual(['repo:gitlab.com/team/backend/x>state:opened'])
+  })
+})
+
+describe('toggleMode', () => {
+  it('lights a button as the first level, then the second, and a third button replaces the second', () => {
+    // Act and assert
+    expect(toggleMode([], 'state')).toEqual(['state'])
+    expect(toggleMode(['state'], 'repo')).toEqual(['state', 'repo'])
+    expect(toggleMode(['state', 'repo'], 'approval')).toEqual(['state', 'approval'])
+  })
+
+  it('puts a lit button out, so the second level becomes the first, and No group clears every level', () => {
+    // Act and assert
+    expect(toggleMode(['state', 'repo'], 'state')).toEqual(['repo'])
+    expect(toggleMode(['state', 'repo'], 'repo')).toEqual(['state'])
+    expect(toggleMode(['state', 'repo'], 'none')).toEqual([])
   })
 })
 

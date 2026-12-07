@@ -33,7 +33,13 @@ export interface ChangeRow {
   drafts: number
 }
 
-export type RowGroupMode = 'none' | 'repo' | 'state' | 'approval' | 'updated'
+export type RowGroupMode = 'none' | 'repo' | 'state' | 'approval' | 'updated' | 'review'
+
+/** The review that holds a change, for the mode `review`: a key that stays the same (the slug) and the text of its header. */
+export interface ReviewRef {
+  key: string
+  label: string
+}
 
 export interface RowGroup {
   /** The key for the collapsed set. Null when the list has no groups. */
@@ -42,7 +48,10 @@ export interface RowGroup {
   label: string | null
   /** The state of the group. Null in the modes repo, approval and none. */
   state: MrStateKey | null
+  /** All the rows of the group, also when it has sub-groups. */
   rows: ChangeRow[]
+  /** The groups of the second level, when the table groups on two levels. Their keys start with the key of this group. */
+  children?: RowGroup[]
 }
 
 /** The age groups of the mode `updated`, newest first. */
@@ -133,11 +142,40 @@ export function approvalCounts(rows: ChangeRow[], enabledStates: Record<MrStateK
   return counts
 }
 
+/** The group levels after a click on a button. None clears them, a lit button goes out, a new button becomes the first level or the second, and a third replaces the second. */
+export function toggleMode(modes: RowGroupMode[], mode: RowGroupMode): RowGroupMode[] {
+  if (mode === 'none') return []
+  if (modes.includes(mode)) return modes.filter((m) => m !== mode)
+  return modes.length < 2 ? [...modes, mode] : [modes[0], mode]
+}
+
+/**
+ * One or two levels of groups. The first mode makes the groups, and the second mode splits the rows of each group again. The key of a sub-group is the key of its group, then `>`, then its own key.
+ * A mode `none` and a mode after the second are left out. With no mode left, the result is the one group of the mode `none`.
+ */
+export function groupTree(
+  rows: ChangeRow[],
+  modes: RowGroupMode[],
+  compare: (a: ChangeRow, b: ChangeRow) => number,
+  filters: MrFilters,
+  now: number = Date.now(),
+  reviewOf?: (row: ChangeRow) => ReviewRef | null
+): RowGroup[] {
+  const levels = modes.filter((m) => m !== 'none').slice(0, 2)
+  const top = groupRows(rows, levels[0] ?? 'none', compare, filters, now, reviewOf)
+  if (levels.length < 2) return top
+  return top.map((g) => ({
+    ...g,
+    children: groupRows(g.rows, levels[1], compare, filters, now, reviewOf).map((c) => ({ ...c, key: `${g.key}>${c.key}` }))
+  }))
+}
+
 /**
  * Mode `state`: one group for each state that has rows, in the order draft, opened, merged, closed.
  * Mode `repo`: one group for each host and repo path, ordered by the path and then the host, always ascending.
  * Mode `approval`: the group `approved` and then `notApproved`, without the empty ones.
  * Mode `updated`: one group for each age group that has rows, from today to months ago. The age counts from `now`.
+ * Mode `review`: one group for each review that holds a change, ordered by the label, and then the group `In no review`. A change that more than one review holds goes in the group of the review that `reviewOf` names for it, so a change is in one group only.
  * Mode `none`: one group without key, label and state, even when it is empty.
  * The rows of a group follow `compare`. When it returns exactly 0, the newest update goes first and then the id ascending, in both directions.
  * The input is not changed.
@@ -147,7 +185,8 @@ export function groupRows(
   mode: RowGroupMode,
   compare: (a: ChangeRow, b: ChangeRow) => number,
   filters: MrFilters,
-  now: number = Date.now()
+  now: number = Date.now(),
+  reviewOf?: (row: ChangeRow) => ReviewRef | null
 ): RowGroup[] {
   const order = (list: ChangeRow[]): ChangeRow[] =>
     [...list].sort((a, b) => {
@@ -170,6 +209,26 @@ export function groupRows(
       state: null as MrStateKey | null,
       rows: order(shown.filter((r) => updateBucket(r.updatedAt, now) === bucket))
     })).filter((g) => g.rows.length > 0)
+  if (mode === 'review') {
+    const byReview = new Map<string, { label: string; list: ChangeRow[] }>()
+    const alone: ChangeRow[] = []
+    for (const r of shown) {
+      const ref = reviewOf?.(r) ?? null
+      if (!ref) {
+        alone.push(r)
+        continue
+      }
+      const key = `review:in:${ref.key}`
+      const group = byReview.get(key) ?? { label: ref.label, list: [] }
+      group.list.push(r)
+      byReview.set(key, group)
+    }
+    const groups = [...byReview.entries()]
+      .map(([key, { label, list }]) => ({ key: key as string | null, label: label as string | null, state: null as MrStateKey | null, rows: order(list) }))
+      .sort((a, b) => collator.compare(a.label ?? '', b.label ?? ''))
+    if (alone.length > 0) groups.push({ key: 'review:none', label: 'In no review', state: null, rows: order(alone) })
+    return groups
+  }
   if (mode === 'approval')
     return (['approved', 'notApproved'] as const)
       .map((side) => ({

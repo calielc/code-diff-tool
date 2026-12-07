@@ -32,6 +32,18 @@ export function parseChoice<T extends string>(v: unknown, allowed: readonly T[],
   return allowed.includes(v as T) ? (v as T) : fallback
 }
 
+/**
+ * The group levels of a table, outermost first: at most two, with no repeat. An older file kept one mode as a text, and the text `none` meant no group.
+ * Nothing saved gives `fallback`, and a saved empty list means no group.
+ */
+export function parseGroupModes<T extends string>(v: unknown, allowed: readonly T[], fallback: T[]): T[] {
+  if (typeof v === 'string') return v === 'none' ? [] : allowed.includes(v as T) ? [v as T] : fallback
+  if (!Array.isArray(v)) return fallback
+  const modes: T[] = []
+  for (const x of v) if (allowed.includes(x as T) && !modes.includes(x as T)) modes.push(x as T)
+  return modes.slice(0, 2)
+}
+
 export function parseBool(v: unknown, fallback: boolean): boolean {
   return typeof v === 'boolean' ? v : fallback
 }

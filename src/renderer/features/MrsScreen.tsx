@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { reviewLabel, reviewLabelTip, type BuildResult } from '@shared/review'
 import { DEFAULT_MR_FILTERS, DEFAULT_MR_SORT, approveAllCandidates, mrStateKey, mrVisible, SORT_KEYS, type MrSortKey } from '@shared/mr-table'
 import { rowFromSnapshot, stateCounts, type RowGroupMode } from '@shared/mr-rows'
-import { parseChoice, parseFlags, parseList, parseSort, sortToPref } from '@shared/view-prefs'
+import { parseChoice, parseFlags, parseGroupModes, parseList, parseSort, sortToPref } from '@shared/view-prefs'
 import { api } from '../api'
 import { reviewScope, usePref } from '../prefs'
 import { ChangesTable, STATE_TEXT, type RowAction, type RowError } from './ChangesTable'
@@ -142,7 +142,7 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
     const saved = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>
     return { states: parseFlags(saved['states'], DEFAULT_MR_FILTERS.states), approvals: parseFlags(saved['approvals'], DEFAULT_MR_FILTERS.approvals) }
   })
-  const [groupMode, setGroupMode] = usePref(scope, 'mrGroup', (v) => parseChoice(v, GROUP_MODES, 'none'))
+  const [groupModes, setGroupModes] = usePref(scope, 'mrGroup', (v) => parseGroupModes(v, GROUP_MODES, []))
   const [collapsed, setCollapsed] = usePref(
     scope,
     'mrCollapsed',
@@ -449,8 +449,8 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
                     onSort={clickMrHeader}
                     filters={filters}
                     onFilters={setFilters}
-                    groupMode={groupMode}
-                    onGroupMode={setGroupMode}
+                    groupModes={groupModes}
+                    onGroupModes={setGroupModes}
                     collapsed={collapsed}
                     onCollapsed={setCollapsed}
                     onAction={(row, action) => void act(row.id, action)}

@@ -119,8 +119,13 @@ const headerTexts = async (page: Page): Promise<string[]> =>
   (await page.locator('table.reviews thead th').allTextContents()).map((t) => t.replace(/[▲▼]/g, '').trim())
 const pill = (page: Page, name: string): Locator =>
   page.getByRole('group', { name: 'Show change requests by state' }).getByRole('button', { name: new RegExp(`^${name}`) })
-const modeBtn = (page: Page, name: 'No group' | 'Repository' | 'State' | 'Approval' | 'Updated'): Locator =>
+const modeBtn = (page: Page, name: 'No group' | 'Repository' | 'State' | 'Approval' | 'Updated' | 'In review'): Locator =>
   page.getByRole('group', { name: 'Group the list' }).getByRole('button', { name, exact: true })
+/** Group by one mode only. The buttons toggle two levels, so a test that wants one mode clears the levels first. */
+const chooseMode = async (page: Page, name: 'Repository' | 'State' | 'Approval' | 'Updated' | 'In review'): Promise<void> => {
+  await modeBtn(page, 'No group').click()
+  await modeBtn(page, name).click()
+}
 const tab = (page: Page, which: 'reviews' | 'assigned' | 'reviewer'): Locator => page.getByTestId(`home-tab-${which}`)
 
 async function openTab(page: Page, which: 'assigned' | 'reviewer'): Promise<void> {
@@ -400,13 +405,96 @@ test('the group mode is a four-way choice None, Repo, State, Approval in one gro
   const modes = page.getByTestId('group-mode')
   await expect(modes).toHaveAttribute('role', 'group')
   await expect(modes).toHaveAttribute('aria-label', 'Group the list')
-  await expect(modes.getByRole('button')).toHaveText(['No group', 'Repository', 'State', 'Approval', 'Updated'])
+  await expect(modes.getByRole('button')).toHaveText(['No group', 'Repository', 'State', 'Approval', 'Updated', 'In review'])
   await expect(modeBtn(page, 'No group')).toHaveAttribute('aria-pressed', 'false')
   await expect(modeBtn(page, 'Repository')).toHaveAttribute('aria-pressed', 'false')
   await expect(modeBtn(page, 'State')).toHaveAttribute('aria-pressed', 'true')
   await expect(modeBtn(page, 'Approval')).toHaveAttribute('aria-pressed', 'false')
   await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*Open\s*·\s*5$/])
   await expect(page.getByRole('button', { name: 'Group by state' })).toHaveCount(0)
+})
+
+test('the group mode In review puts each change under the review that holds it, and the changes in no review last', async () => {
+  // Arrange
+  const env = makeEnv()
+  const held = (iid: number): Record<string, unknown> => ({ provider: 'gitlab', host: 'gitlab.com', projectPath: GL, iid })
+  seedReview(env, 'ONE', { id: 'ONE', title: 'First', mrs: [held(1), held(7)] })
+  seedReview(env, 'TWO', { id: 'TWO', title: '', mrs: [held(3)] })
+  const { page } = await start(baseFixture(), { env })
+  await openTab(page, 'assigned')
+  await expect(rows(page)).toHaveCount(5)
+
+  // Act
+  await chooseMode(page, 'In review')
+
+  // Assert
+  await expect(modeBtn(page, 'In review')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*ONE - First\s*·\s*2$/, /^[▴▾]?\s*TWO\s*·\s*1$/, /^[▴▾]?\s*In no review\s*·\s*2$/])
+  const order = await page
+    .locator(`[data-testid="group-row"], ${ROWS}`)
+    .evaluateAll((els) => els.map((e) => (e.getAttribute('data-testid') === 'group-row' ? 'G' : (e.textContent ?? ''))))
+  const names = order.map((t) => ['Aspen', 'Birch', 'Dogwood', 'Elm', 'Kauri'].find((n) => t.includes(n)) ?? t)
+  expect(names).toEqual(['G', 'Aspen', 'Dogwood', 'G', 'Elm', 'G', 'Birch', 'Kauri'])
+})
+
+test('two group buttons make two levels, the second inside the first, and a lit button goes out when it is pressed again', async () => {
+  // Arrange
+  const env = makeEnv()
+  const held = (iid: number): Record<string, unknown> => ({ provider: 'gitlab', host: 'gitlab.com', projectPath: GL, iid })
+  seedReview(env, 'ONE', { id: 'ONE', title: 'First', mrs: [held(1), held(7)] })
+  seedReview(env, 'TWO', { id: 'TWO', title: '', mrs: [held(3)] })
+  const { page } = await start(baseFixture(), { env })
+  await openTab(page, 'assigned')
+  await expect(rows(page)).toHaveCount(5)
+  const subs = page.getByTestId('subgroup-row')
+
+  // Act: State is the first level, and a click on In review adds the second
+  await modeBtn(page, 'In review').click()
+
+  // Assert
+  await expect(modeBtn(page, 'State')).toHaveAttribute('aria-pressed', 'true')
+  await expect(modeBtn(page, 'In review')).toHaveAttribute('aria-pressed', 'true')
+  await expect(modeBtn(page, 'State')).toContainText('1')
+  await expect(modeBtn(page, 'In review')).toContainText('2')
+  await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*Open\s*·\s*5$/])
+  await expect(subs).toHaveText([/^[▴▾]?\s*ONE - First\s*·\s*2$/, /^[▴▾]?\s*TWO\s*·\s*1$/, /^[▴▾]?\s*In no review\s*·\s*2$/])
+  await expect(rows(page)).toHaveCount(5)
+
+  // Act: a sub-group collapses by itself
+  await subs.first().getByTestId('group-toggle').click()
+
+  // Assert
+  await expect(rows(page)).toHaveCount(3)
+  await expect(subs).toHaveCount(3)
+
+  // Act: State goes out, so In review becomes the first level
+  await modeBtn(page, 'State').click()
+
+  // Assert
+  await expect(modeBtn(page, 'State')).toHaveAttribute('aria-pressed', 'false')
+  await expect(modeBtn(page, 'In review')).not.toContainText('2')
+  await expect(subs).toHaveCount(0)
+  await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*ONE - First\s*·\s*2$/, /^[▴▾]?\s*TWO\s*·\s*1$/, /^[▴▾]?\s*In no review\s*·\s*2$/])
+
+  // Act: No group clears every level
+  await modeBtn(page, 'No group').click()
+
+  // Assert
+  await expect(modeBtn(page, 'No group')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('group-row')).toHaveCount(0)
+})
+
+test('the list of I am the reviewer has the group mode In review too', async () => {
+  // Arrange
+  const env = makeEnv()
+  seedReview(env, 'R-1')
+  const { page } = await start(baseFixture(), { env })
+
+  // Act
+  await openTab(page, 'reviewer')
+
+  // Assert
+  await expect(modeBtn(page, 'In review')).toBeVisible()
 })
 
 test('a group with no rows has no header, and turning its pill off removes the header too', async () => {
@@ -1718,7 +1806,7 @@ test.describe('grouping by repo', () => {
     await openTab(page, 'assigned')
 
     // Act
-    await modeBtn(page, 'Repository').click()
+    await chooseMode(page, 'Repository')
 
     // Assert
     await expect(modeBtn(page, 'Repository')).toHaveAttribute('aria-pressed', 'true')
@@ -1734,7 +1822,7 @@ test.describe('grouping by repo', () => {
     // Arrange
     const { page } = await start(baseFixture())
     await openTab(page, 'assigned')
-    await modeBtn(page, 'Repository').click()
+    await chooseMode(page, 'Repository')
     await expect(page.getByTestId('group-row')).toHaveCount(2)
 
     // Act: Title ascending, then descending
@@ -1763,7 +1851,7 @@ test.describe('grouping by repo', () => {
     // Arrange
     const { page } = await start(baseFixture())
     await openTab(page, 'assigned')
-    await modeBtn(page, 'Repository').click()
+    await chooseMode(page, 'Repository')
 
     // Act: show every state
     await showAll(page)
@@ -1785,7 +1873,7 @@ test.describe('grouping by repo', () => {
     // Arrange
     const { page } = await start(baseFixture())
     await openTab(page, 'assigned')
-    await modeBtn(page, 'Repository').click()
+    await chooseMode(page, 'Repository')
     await row(page, 'Kauri').getByRole('checkbox').check()
 
     // Act
@@ -1809,7 +1897,7 @@ test.describe('grouping by repo', () => {
     await expect(rows(page)).toHaveCount(0)
 
     // Act
-    await modeBtn(page, 'Repository').click()
+    await chooseMode(page, 'Repository')
 
     // Assert
     await expect(rows(page)).toHaveCount(5)
@@ -1818,14 +1906,14 @@ test.describe('grouping by repo', () => {
 
     // Act: collapse a repo, then go back to State mode
     await toggle(page, 'acme/web').click()
-    await modeBtn(page, 'State').click()
+    await chooseMode(page, 'State')
 
     // Assert: the Open group is still collapsed from before
     await expect(toggle(page, 'Open')).toHaveAttribute('aria-expanded', 'false')
     await expect(rows(page)).toHaveCount(0)
 
     // Act and assert: in Repo mode the repo is still collapsed too
-    await modeBtn(page, 'Repository').click()
+    await chooseMode(page, 'Repository')
     await expect(toggle(page, 'acme/web')).toHaveAttribute('aria-expanded', 'false')
     await expect(row(page, 'Aspen')).toHaveCount(1)
     await expect(row(page, 'Birch')).toHaveCount(0)
@@ -1837,7 +1925,7 @@ test.describe('grouping by repo', () => {
     await openTab(page, 'assigned')
 
     // Act
-    await modeBtn(page, 'Updated').click()
+    await chooseMode(page, 'Updated')
 
     // Assert: every header is one of the age groups, in the order of their age
     await expect(modeBtn(page, 'Updated')).toHaveAttribute('aria-pressed', 'true')
@@ -1857,7 +1945,7 @@ test.describe('grouping by repo', () => {
     // Arrange
     const { page } = await start(baseFixture())
     await openTab(page, 'assigned')
-    await modeBtn(page, 'Repository').click()
+    await chooseMode(page, 'Repository')
     await expect(page.getByTestId('group-row')).toHaveCount(2)
 
     // Act
@@ -1871,7 +1959,7 @@ test.describe('grouping by repo', () => {
     expect(await titles(page)).toEqual(['Aspen', 'Birch', 'Dogwood', 'Elm', 'Kauri'])
 
     // Act
-    await modeBtn(page, 'Repository').click()
+    await chooseMode(page, 'Repository')
 
     // Assert
     await expect(page.getByTestId('group-row')).toHaveCount(2)
@@ -1883,7 +1971,7 @@ test.describe('grouping by repo', () => {
     await openTab(page, 'assigned')
 
     // Act
-    await modeBtn(page, 'Repository').click()
+    await chooseMode(page, 'Repository')
     await openTab(page, 'reviewer')
 
     // Assert: the reviewer tab still has the default group State
@@ -1892,7 +1980,7 @@ test.describe('grouping by repo', () => {
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*Open\s*·\s*3$/])
 
     // Act: choose Repository here too. Nettle (acme/web) and Linden, Elm (team/backend/x) are the open reviewer changes
-    await modeBtn(page, 'Repository').click()
+    await chooseMode(page, 'Repository')
     await expect(modeBtn(page, 'Repository')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*acme\/web\s*·\s*1$/, /^[▴▾]?\s*team\/backend\/x\s*·\s*2$/])
 
@@ -2136,7 +2224,7 @@ test.describe('the approval filter', () => {
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*Draft\s*·\s*1$/, /^[▴▾]?\s*Open\s*·\s*3$/, /^[▴▾]?\s*Merged\s*·\s*1$/])
 
     // Act and assert: Repo mode, Foxtrot, Alpha, Bravo and Hotel are in team/backend/x and Delta is in acme/web
-    await modeBtn(page, 'Repository').click()
+    await chooseMode(page, 'Repository')
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*acme\/web\s*·\s*1$/, /^[▴▾]?\s*team\/backend\/x\s*·\s*4$/])
     expect(await sortedTitles(page)).toEqual(['Alpha', 'Bravo', 'Delta', 'Foxtrot', 'Hotel'])
 
@@ -2146,13 +2234,13 @@ test.describe('the approval filter', () => {
     expect(await sortedTitles(page)).toEqual(['Alpha', 'Bravo', 'Delta', 'Foxtrot', 'Hotel'])
 
     // Act and assert: Approval mode, one header
-    await modeBtn(page, 'Approval').click()
+    await chooseMode(page, 'Approval')
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*Approved\s*·\s*5$/])
 
     // Act and assert: swap the pills, Repo mode drops acme/web only when it has no row left
     await apill(page, 'Not approved').click()
     await apill(page, 'Approved').click()
-    await modeBtn(page, 'Repository').click()
+    await chooseMode(page, 'Repository')
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*acme\/web\s*·\s*1$/, /^[▴▾]?\s*team\/backend\/x\s*·\s*4$/])
     expect(await sortedTitles(page)).toEqual(['Charlie', 'Echo', 'Golf', 'India', 'Juliet'])
   })
@@ -2286,7 +2374,7 @@ test.describe('grouping by approval', () => {
     const started = await start(approvalFixture(), opts)
     await openTab(started.page, 'assigned')
     await snapshotsLoaded(started.page)
-    await modeBtn(started.page, 'Approval').click()
+    await chooseMode(started.page, 'Approval')
     return started
   }
 
@@ -2363,14 +2451,14 @@ test.describe('grouping by approval', () => {
     await expect(toggle(page, 'Not approved')).toHaveAttribute('aria-expanded', 'false')
 
     // Act: State mode has its own groups
-    await modeBtn(page, 'State').click()
+    await chooseMode(page, 'State')
 
     // Assert
     await expect(toggle(page, 'Open')).toHaveAttribute('aria-expanded', 'true')
     expect(await sortedTitles(page)).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'])
 
     // Act and assert: back to Approval
-    await modeBtn(page, 'Approval').click()
+    await chooseMode(page, 'Approval')
     await expect(toggle(page, 'Not approved')).toHaveAttribute('aria-expanded', 'false')
     await expect(toggle(page, 'Approved')).toHaveAttribute('aria-expanded', 'true')
     expect(await sortedTitles(page)).toEqual(['Alpha', 'Bravo', 'Delta'])
@@ -2393,7 +2481,7 @@ test.describe('grouping by approval', () => {
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*Open\s*·\s*2$/])
 
     // Act: Approval here has its own collapsed groups. Kilo is approved and Lima is not.
-    await modeBtn(page, 'Approval').click()
+    await chooseMode(page, 'Approval')
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*Approved\s*·\s*1$/, /^[▴▾]?\s*Not approved\s*·\s*1$/])
     await expect(toggle(page, 'Approved')).toHaveAttribute('aria-expanded', 'true')
     expect(await sortedTitles(page)).toEqual(['Kilo', 'Lima'])
@@ -2408,7 +2496,7 @@ test.describe('grouping by approval', () => {
     // Arrange
     const { page } = await start(approvalFixture({ snapshotSleepMs: 2_500 }))
     await openTab(page, 'assigned')
-    await modeBtn(page, 'Approval').click()
+    await chooseMode(page, 'Approval')
 
     // Assert: before
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*Not approved\s*·\s*5$/])
@@ -2673,7 +2761,7 @@ test.describe('the shared table of the MR list', () => {
     // Arrange
     const { page } = await start(baseFixture(MR_SEED))
     await openTab(page, 'assigned')
-    await modeBtn(page, 'Repository').click()
+    await chooseMode(page, 'Repository')
 
     // Act
     await sortBtn(page, 'mr').click()

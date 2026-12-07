@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseBool, parseChoice, parseChoices, parseFlags, parseList, parseSort, parseText, sortToPref } from '../src/shared/view-prefs'
+import { parseBool, parseChoice, parseChoices, parseFlags, parseGroupModes, parseList, parseSort, parseText, sortToPref } from '../src/shared/view-prefs'
 
 const KEYS = ['title', 'repo', 'updated'] as const
 const FALLBACK = { key: 'updated', dir: 'desc' } as const
@@ -109,5 +109,31 @@ describe('parseList and parseChoices', () => {
     // Act and Assert
     expect(parseChoices(['A', 'X', 'M'], ['A', 'M', 'D'] as const)).toEqual(['A', 'M'])
     expect(parseChoices(undefined, ['A'] as const)).toEqual([])
+  })
+})
+
+describe('parseGroupModes', () => {
+  const ALLOWED = ['none', 'repo', 'state', 'approval'] as const
+
+  it('reads a list of at most two modes with no repeat, and drops what is not allowed', () => {
+    // Act and assert
+    expect(parseGroupModes(['repo', 'state'], ALLOWED, [])).toEqual(['repo', 'state'])
+    expect(parseGroupModes(['repo', 'repo', 'state'], ALLOWED, [])).toEqual(['repo', 'state'])
+    expect(parseGroupModes(['repo', 'state', 'approval'], ALLOWED, [])).toEqual(['repo', 'state'])
+    expect(parseGroupModes(['bogus', 'state'], ALLOWED, [])).toEqual(['state'])
+  })
+
+  it('reads the text of an older file as one mode, and the text none as no group', () => {
+    // Act and assert
+    expect(parseGroupModes('approval', ALLOWED, ['state'])).toEqual(['approval'])
+    expect(parseGroupModes('none', ALLOWED, ['state'])).toEqual([])
+    expect(parseGroupModes('bogus', ALLOWED, ['state'])).toEqual(['state'])
+  })
+
+  it('keeps a saved empty list as no group, and gives the fallback for nothing saved or a wrong type', () => {
+    // Act and assert
+    expect(parseGroupModes([], ALLOWED, ['state'])).toEqual([])
+    expect(parseGroupModes(undefined, ALLOWED, ['state'])).toEqual(['state'])
+    expect(parseGroupModes(7, ALLOWED, ['state'])).toEqual(['state'])
   })
 })

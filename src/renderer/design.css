@@ -2226,11 +2226,6 @@ td.commentscell .muted {
   top: 3px;
   right: 4px;
 }
-.reviewbody > .tabs [data-testid='tab-diff'] .tlabel::after {
-  content: ' ▾';
-  font-size: 9px;
-  color: var(--muted);
-}
 /* the rail breathes: more room between the items and inside them, a gap after the Diff group, and the key digit stays out of the way */
 .reviewbody > .tabs {
   width: 112px;
@@ -2425,4 +2420,250 @@ tr.minegroup.subgroup td {
   .filetree .trow.group .count svg {
     display: none;
   }
+}
+
+/* ---- the rail: flat vertical tabs. The open tab has a soft fill and an accent bar. The flavors of Diff are indented under it, with no lines. ---- */
+.reviewbody > .tabs {
+  gap: 4px;
+  padding: 6px 8px 0 0;
+}
+.reviewbody > .tabs button {
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  box-shadow: none;
+}
+.reviewbody > .tabs button:hover {
+  background: var(--panel);
+  color: var(--fg);
+}
+.reviewbody > .tabs button .tlabel {
+  font-weight: 500;
+}
+.reviewbody > .tabs button.on {
+  background: var(--seg-on);
+  color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.reviewbody > .tabs button.on .tlabel {
+  color: var(--fg);
+  font-weight: 700;
+}
+/* when a flavor is open, Diff is only the parent: it does not look open itself */
+.reviewbody > .tabs:has(button.flavor.on) > button:not(.flavor).on {
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+}
+.reviewbody > .tabs button.flavor {
+  margin-left: 14px;
+  width: calc(100% - 14px);
+  border-left: 0;
+  border-radius: 8px;
+  padding: 7px 4px;
+}
+.reviewbody > .tabs button.flavor.on {
+  border-left: 0;
+}
+.reviewbody > .tabs button.flavor:disabled {
+  opacity: 0.45;
+}
+
+/* the rail reads well on a dark page too: the names use the text colour, only the icons are muted, the numbers are one calm colour, and the key digits show on hover */
+.reviewbody > .tabs button,
+.reviewbody > .tabs:has(button.flavor.on) > button:not(.flavor).on {
+  color: var(--fg);
+}
+.reviewbody > .tabs button .ricon {
+  color: var(--muted);
+}
+.reviewbody > .tabs button.on .ricon,
+.reviewbody > .tabs:has(button.flavor.on) > button:not(.flavor).on .ricon {
+  color: var(--accent);
+}
+.reviewbody > .tabs .tlabel,
+.reviewbody > .tabs button.flavor .tlabel {
+  color: var(--fg);
+  font-size: 13px;
+}
+.reviewbody > .tabs button.flavor .tlabel {
+  font-size: 12.5px;
+}
+.reviewbody > .tabs button:not(.on):not(:disabled) .tlabel {
+  opacity: 0.9;
+}
+.reviewbody > .tabs .tmeta,
+.reviewbody > .tabs .tmeta .tcount,
+.reviewbody > .tabs .tmeta .tthreads,
+.reviewbody > .tabs .tmeta .tdrafts,
+.reviewbody > .tabs .tmeta .acmet {
+  color: color-mix(in srgb, var(--fg) 72%, var(--bg));
+  font-weight: 500;
+  font-size: 11.5px;
+}
+.reviewbody > .tabs .tkey {
+  opacity: 0;
+}
+.reviewbody > .tabs button:hover .tkey,
+.reviewbody > .tabs button.on .tkey {
+  opacity: 0.6;
+}
+
+/* ---- the rail, aligned to the left: the icon and the name on one line, the numbers under the name, and a border round every tab ---- */
+.reviewbody > .tabs {
+  width: 152px;
+  gap: 6px;
+}
+.reviewbody > .tabs button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  grid-template-areas:
+    'icon label key'
+    '. meta meta';
+  align-items: center;
+  justify-items: start;
+  column-gap: 8px;
+  row-gap: 3px;
+  padding: 8px 9px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.reviewbody > .tabs .ricon {
+  grid-area: icon;
+}
+.reviewbody > .tabs .tlabel {
+  grid-area: label;
+  width: auto;
+  text-align: left;
+}
+.reviewbody > .tabs .tkey {
+  position: static;
+  grid-area: key;
+}
+.reviewbody > .tabs .tmeta {
+  grid-area: meta;
+  justify-content: flex-start;
+  width: auto;
+  text-align: left;
+}
+.reviewbody > .tabs .tmeta .acdots {
+  justify-content: flex-start;
+}
+.reviewbody > .tabs button:hover {
+  border-color: color-mix(in srgb, var(--fg) 30%, var(--line));
+}
+.reviewbody > .tabs button.on {
+  border-color: var(--accent);
+}
+.reviewbody > .tabs:has(button.flavor.on) > button:not(.flavor).on {
+  border-color: var(--line);
+}
+.reviewbody > .tabs button.flavor {
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  grid-template-areas: 'icon label key';
+  margin-left: 16px;
+  width: calc(100% - 16px);
+  padding: 6px 8px;
+}
+.reviewbody > .tabs button.flavor .ricon {
+  width: 14px;
+  height: 14px;
+}
+.reviewbody > .tabs .flavor + button:not(.flavor) {
+  margin-top: 6px;
+}
+
+/* the chevron of Diff folds its three flavors, and a folded Diff says which flavor it opens */
+.reviewbody > .tabs .tchev {
+  grid-area: key;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: -4px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.reviewbody > .tabs .tchev:hover,
+.reviewbody > .tabs .tchev:focus-visible {
+  background: var(--panel);
+  color: var(--fg);
+}
+.reviewbody > .tabs .tmeta .tflavor {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* the rail, calmer: the three flavors are plain rows under Diff and not three more boxes, the key digit floats so a name has the whole row, and the parts chip stays on the line of Stacked */
+.reviewbody > .tabs .tkey {
+  position: absolute;
+  top: 6px;
+  right: 9px;
+}
+.reviewbody > .tabs .tlabel {
+  padding-right: 10px;
+}
+.reviewbody > .tabs button.flavor {
+  border-color: transparent;
+  background: none;
+}
+.reviewbody > .tabs button.flavor:hover {
+  border-color: transparent;
+  background: var(--panel);
+}
+.reviewbody > .tabs button.flavor.on {
+  border-color: transparent;
+  background: var(--seg-on);
+}
+.reviewbody > .tabs button.flavor .tmeta {
+  grid-area: key;
+}
+.reviewbody > .tabs button.flavor .tlabel {
+  padding-right: 0;
+}
+
+/* the rail: two columns for a tab, so a name has the whole row. The key digit and the chevron float at the right edge. */
+.reviewbody > .tabs {
+  width: 164px;
+}
+.reviewbody > .tabs button:not(.flavor) {
+  grid-template-columns: 18px minmax(0, 1fr);
+  grid-template-areas:
+    'icon label'
+    '. meta';
+}
+.reviewbody > .tabs .tlabel {
+  padding-right: 0;
+}
+.reviewbody > .tabs .tchev {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  margin: 0;
+}
+.reviewbody > .tabs [data-testid='tab-diff'] .tlabel {
+  padding-right: 22px;
+}
+.reviewbody > .tabs button.flavor .tmeta {
+  margin-left: 6px;
+}
+.reviewbody > .tabs button.flavor .tmeta .parts {
+  padding: 0 6px;
+  font-size: 10.5px;
+}
+
+/* a sub-row that shows the parts chip puts it under the name, so the key digit keeps its place */
+.reviewbody > .tabs button.flavor:has(.tmeta) {
+  grid-template-areas:
+    'icon label key'
+    '. meta meta';
+}
+.reviewbody > .tabs button.flavor .tmeta {
+  grid-area: meta;
+  margin-left: 0;
 }

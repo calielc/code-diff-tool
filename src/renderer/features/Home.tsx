@@ -4,6 +4,7 @@ import { reviewLabel, reviewLabelTip, reviewWithId, type ReviewSummary } from '@
 import type { LaunchRequest } from '@shared/launch'
 import { parseChoice, parseSort, parseText } from '@shared/view-prefs'
 import { api } from '../api'
+import { useNavField } from '../nav'
 import { HOME, usePref } from '../prefs'
 import { AddToReview } from './AddToReview'
 import { NewReview } from './NewReview'
@@ -73,6 +74,7 @@ export function Home(props: {
   const [autoCheck, setAutoCheck] = useState(false)
   const [addTo, setAddTo] = useState<LaunchRequest | null>(null)
   const [tab, setTab] = usePref(HOME, 'tab', (v) => parseChoice(v, TABS, 'reviews'))
+  useNavField('homeTab', tab, (v) => setTab(parseChoice(v, TABS, 'reviews')))
   // The ticks of the two lists of changes are one selection, kept by url. It clears when the New review form closes.
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const mine = useMine(tab !== 'reviews' && !props.paused)

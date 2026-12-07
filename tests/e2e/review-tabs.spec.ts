@@ -113,6 +113,36 @@ test('the rail shows Summarised, Linear and Stacked under Diff, as flavors of it
   await close()
 })
 
+test('the chevron of Diff folds Summarised, Linear and Stacked, and a folded Diff says which one it opens', async () => {
+  const { page, close } = await open({ saved: true })
+  const toggle = page.getByTestId('flavors-toggle')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByTestId('flavor-mr')).toBeVisible()
+  await expect(page.getByTestId('tab-summarised')).toBeVisible()
+  await expect(page.getByTestId('current-flavor')).toHaveCount(0)
+
+  // Fold: the three flavors go, the chevron click does not open Diff, and Diff shows the flavor
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId('flavor-mr')).toHaveCount(0)
+  await expect(page.getByTestId('flavor-combined')).toHaveCount(0)
+  await expect(page.getByTestId('tab-summarised')).toHaveCount(0)
+  await expect(page.getByTestId('diff-tab')).toHaveCount(0)
+  await expect(page.getByTestId('current-flavor')).toHaveText('Linear')
+
+  // Diff itself still opens, and the keys still pick a flavor while it is folded
+  await page.getByTestId('tab-diff').click()
+  await expect(page.getByTestId('diff-tab')).toBeVisible()
+  await page.keyboard.press('2')
+  await expect(page.getByTestId('sections-view')).toBeVisible({ timeout: SHORT })
+  await expect(page.getByTestId('current-flavor')).toHaveText('Summarised')
+
+  // Open again
+  await toggle.click()
+  await expect(page.getByTestId('flavor-mr')).toBeVisible()
+  await close()
+})
+
 test('the keys 1 to 6 follow the rail, Diff has no number, and each other item shows its number', async () => {
   const { page, close } = await open()
   const keys = await page.locator('.reviewbody > .tabs > button .tkey').allTextContents()

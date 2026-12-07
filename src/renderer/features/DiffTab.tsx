@@ -31,6 +31,7 @@ import { clampTreeWidth, nextTreeWidth, parseStoredTreeWidth, treeWidthFromPoint
 import { parseBool, parseChoice, parseChoices, parseText } from '@shared/view-prefs'
 import { api } from '../api'
 import { GLOBAL, reviewScope, usePref } from '../prefs'
+import { nav, useNavField } from '../nav'
 import { Code, SyntaxNotice } from '../highlight/Code'
 import { FindBar } from './FindBar'
 import { useFileHighlight } from '../highlight/useFileHighlight'
@@ -246,13 +247,14 @@ export function DiffTab(props: {
   }
   const [level, setLevel] = usePref<LevelName>(GLOBAL, 'noise', (v) => parseChoice(v, ['raw', 'basic', 'strict'], 'strict'))
   const [filter, setFilter] = usePref(scope, key('filter'), (v) => parseText(v, ''))
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(() => nav.current.file)
   // The folder, repo or change request picked in the tree: the panel then shows all its files one after the other. A picked file shows alone.
   const [spanKey, setSpanKey] = useState<string | null>(null)
   const selectFile = (id: string): void => {
     setSpanKey(null)
     setSelected(id)
   }
+  useNavField('file', selected, selectFile)
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const [showGenerated, setShowGenerated] = useState<Set<string>>(new Set())
   const { viewed, setViewed } = r

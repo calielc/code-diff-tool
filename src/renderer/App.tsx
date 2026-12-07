@@ -4,6 +4,7 @@ import type { ToolStatus } from '@shared/types'
 import { api } from './api'
 import { applyTheme } from './theme'
 import { loadPrefs } from './prefs'
+import { nav } from './nav'
 import { DevReader } from './features/DevReader'
 import { Home } from './features/Home'
 import { Prerequisites } from './features/Prerequisites'
@@ -20,6 +21,35 @@ export function App(): React.JSX.Element {
   useEffect(() => void loadPrefs().then(() => setPrefsReady(true)), [])
 
   useEffect(() => api.events.onOpenDev(() => setDev(true)), [])
+  // The Back and Forward buttons of the mouse walk through the places, as in a browser. A dialog that is open keeps them.
+  useEffect(() => {
+    const onMouse = (e: MouseEvent): void => {
+      if (e.button !== 3 && e.button !== 4) return
+      e.preventDefault()
+      if (document.querySelector('.modal-back')) return
+      if (e.button === 3) nav.back()
+      else nav.forward()
+    }
+    window.addEventListener('mouseup', onMouse)
+    return () => window.removeEventListener('mouseup', onMouse)
+  }, [])
+  // A place that the buttons walk to opens its screen.
+  useEffect(
+    () =>
+      nav.subscribe((p) => {
+        setDev(false)
+        setScreen(p.screen === 'review' && p.slug ? { name: 'review', slug: p.slug } : { name: 'home' })
+      }),
+    []
+  )
+  const toHome = (): void => {
+    nav.go({ screen: 'home', slug: null, homeTab: nav.current.homeTab, reviewTab: null, file: null })
+    setScreen({ name: 'home' })
+  }
+  const toReview = (slug: string): void => {
+    nav.go({ screen: 'review', slug, homeTab: nav.current.homeTab, reviewTab: null, file: null })
+    setScreen({ name: 'review', slug })
+  }
   // Settings > Prerequisites… in the menu opens the Prerequisites screen from any screen.
   useEffect(
     () =>
@@ -44,6 +74,7 @@ export function App(): React.JSX.Element {
         setLaunch(r)
         setDev(false)
         setScreen((s) => (s && s.name === 'prereq' ? s : { name: 'home' }))
+        if (nav.current.screen !== 'home') nav.go({ screen: 'home', slug: null, homeTab: nav.current.homeTab, reviewTab: null, file: null })
       }
     })
   }, [])
@@ -68,7 +99,7 @@ export function App(): React.JSX.Element {
   if (dev) return <DevReader onClose={() => setDev(false)} />
   if (!screen || !prefsReady) return <div className="page muted">Checking tools…</div>
   if (screen.name === 'review') {
-    return <ReviewView slug={screen.slug} onHome={() => setScreen({ name: 'home' })} onOpenPrereq={toPrereq} />
+    return <ReviewView slug={screen.slug} onHome={toHome} onOpenPrereq={toPrereq} />
   }
   // A missing git, a missing root, or no ready forge access stops the opening of reviews (file 07 section 3.4).
   const problem = status?.rows.find((r) => r.required && r.state !== 'ready')
@@ -83,7 +114,7 @@ export function App(): React.JSX.Element {
         launch={launch}
         onLaunchUsed={() => setLaunch(null)}
         onOpenPrereq={toPrereq}
-        onOpenReview={(slug) => setScreen({ name: 'review', slug })}
+        onOpenReview={toReview}
       />
       {screen.name === 'prereq' && (
         <div className="modal-back" role="dialog" aria-modal="true" aria-label="Prerequisites">

@@ -2,9 +2,10 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { reviewLabel, reviewLabelTip, type BuildResult } from '@shared/review'
 import { DEFAULT_MR_FILTERS, DEFAULT_MR_SORT, approveAllCandidates, mrStateKey, mrVisible, SORT_KEYS, type MrSortKey } from '@shared/mr-table'
 import { rowFromSnapshot, stateCounts, type RowGroupMode } from '@shared/mr-rows'
-import { parseChoice, parseFlags, parseGroupModes, parseList, parseSort, sortToPref } from '@shared/view-prefs'
+import { parseBool, parseChoice, parseFlags, parseGroupModes, parseList, parseSort, sortToPref } from '@shared/view-prefs'
 import { api } from '../api'
-import { reviewScope, usePref } from '../prefs'
+import { GLOBAL, reviewScope, usePref } from '../prefs'
+import { useNavField } from '../nav'
 import { ChangesTable, STATE_TEXT, type RowAction, type RowError } from './ChangesTable'
 import { DiffTab } from './DiffTab'
 import { ReviewChat } from './ReviewChat'
@@ -117,6 +118,9 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
   // The tab, the sort, the filters, the grouping and the collapsed groups of this review are kept in the settings file, for this review only.
   const scope = reviewScope(r.slug)
   const [tab, setTab] = usePref(scope, 'tab', (v) => parseChoice(v, TAB_IDS, 'mrs'))
+  // The chevron of Diff folds the three flavors under it. The choice is the same for every review.
+  const [flavorsOpen, setFlavorsOpen] = usePref(GLOBAL, 'railFlavors', (v) => parseBool(v, true))
+  useNavField('reviewTab', tab, (v) => setTab(parseChoice(v, TAB_IDS, 'mrs')))
   // The Diff tab has three flavors: Summarised, Linear and Stacked. The rail picks them, so the view of the Diff tab is kept here.
   const hasCombined = r.data.combined.length > 0
   const [diffView, setDiffView] = usePref<'mr' | 'combined'>(scope, 'diff.view', (v) => (v === 'combined' && hasCombined ? 'combined' : 'mr'))
@@ -326,109 +330,139 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
       )}
       <div className="reviewbody">
         <div className="tabs" role="tablist">
-          {TABS.map((t) => (
-            <Fragment key={t.id}>
-              <button
-                role="tab"
-                aria-selected={tab === t.id}
-                className={[tab === t.id ? 'on' : '', t.id === 'summarised' ? 'flavor' : ''].filter(Boolean).join(' ')}
-                data-testid={t.testId}
-                onClick={() => setTab(t.id)}
-              >
-                <RailIcon name={t.id} />
-                <span className="tlabel">{t.label}</span>
-                {TAB_KEY[t.id] !== null && <span className="tkey">{TAB_KEY[t.id]}</span>}
-                <span className="tmeta">
-                  {t.id === 'issues' && (
-                    <span className="tcount" data-testid="count-issues">
-                      {data.issues.length}
-                    </span>
-                  )}
-                  {t.id === 'mrs' && (
-                    <>
-                      <span className="tcount" data-testid="count-mrs">
-                        {data.mrs.length}/{data.mrs.length + data.skipped.length}
-                      </span>
-                      {threadTotal > 0 && (
-                        <span className="tthreads" title={`${threadOpen} open of ${threadTotal} threads`}>
-                          💬 {threadOpen}/{threadTotal}
-                        </span>
-                      )}
-                    </>
-                  )}
+          {TABS.map((t) =>
+            t.id === 'summarised' && !flavorsOpen ? null : (
+              <Fragment key={t.id}>
+                <button
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  className={[tab === t.id ? 'on' : '', t.id === 'summarised' ? 'flavor' : ''].filter(Boolean).join(' ')}
+                  data-testid={t.testId}
+                  onClick={() => setTab(t.id)}
+                >
+                  <RailIcon name={t.id} />
+                  <span className="tlabel">{t.label}</span>
+                  {TAB_KEY[t.id] !== null && <span className="tkey">{TAB_KEY[t.id]}</span>}
                   {t.id === 'diff' && (
-                    <>
-                      <span className="tcount" data-testid="count-diff">
-                        {viewedCount}/{fileTotal}
-                      </span>
-                      {draftCount > 0 && (
-                        <span className="tdrafts" data-testid="count-drafts" title="Your drafts, not posted yet">
-                          {draftCount} {draftCount === 1 ? 'draft' : 'drafts'}
-                        </span>
-                      )}
-                    </>
-                  )}
-                  {t.id === 'ac' && (
-                    <span className="acdots" data-testid="ac-dots">
-                      {(r.ai?.criteria ?? []).length > 0 && (
-                        <span className="acmet">
-                          {(r.ai?.criteria ?? []).filter((c) => r.ai?.ac?.checklist?.find((e) => e.ac === c.name)?.state === 'covered').length} of{' '}
-                          {(r.ai?.criteria ?? []).length} met
-                        </span>
-                      )}
-                      {(r.ai?.criteria ?? []).map((c, n) => {
-                        const st = r.ai?.ac?.checklist?.find((e) => e.ac === c.name)?.state ?? 'none'
-                        return (
-                          <span key={c.name} className={`acdot ${st}`} title={c.name}>
-                            {n + 1}
-                          </span>
-                        )
-                      })}
+                    <span
+                      className="tchev"
+                      role="button"
+                      tabIndex={0}
+                      data-testid="flavors-toggle"
+                      aria-expanded={flavorsOpen}
+                      aria-label={flavorsOpen ? 'Fold the views of Diff' : 'Show the views of Diff'}
+                      title={flavorsOpen ? 'Fold the views of Diff' : 'Show the views of Diff'}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setFlavorsOpen(!flavorsOpen)
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter' && e.key !== ' ') return
+                        e.preventDefault()
+                        e.stopPropagation()
+                        setFlavorsOpen(!flavorsOpen)
+                      }}
+                    >
+                      {flavorsOpen ? '▾' : '▸'}
                     </span>
                   )}
-                </span>
-              </button>
-              {t.id === 'summarised' && (
-                <>
-                  <button
-                    className={`flavor ${tab === 'diff' && diffView === 'mr' ? 'on' : ''}`}
-                    data-testid="flavor-mr"
-                    onClick={() => {
-                      setDiffView('mr')
-                      setTab('diff')
-                    }}
-                  >
-                    <RailIcon name="linear" />
-                    <span className="tlabel">Linear</span>
-                    <span className="tkey" aria-hidden="true">
-                      3
-                    </span>
-                  </button>
-                  <button
-                    className={`flavor ${tab === 'diff' && diffView === 'combined' ? 'on' : ''}`}
-                    data-testid="flavor-combined"
-                    disabled={!hasCombined}
-                    title={combinedTip}
-                    onClick={() => {
-                      setDiffView('combined')
-                      setTab('diff')
-                    }}
-                  >
-                    <RailIcon name="stacked" />
-                    <span className="tlabel">Stacked</span>
-                    <span className="tkey" aria-hidden="true">
-                      4
-                    </span>
-                    {partsBadge && (
-                      <span className="tmeta">
-                        <span className="parts">{r.data.combined.length} parts</span>
+                  <span className="tmeta">
+                    {t.id === 'issues' && (
+                      <span className="tcount" data-testid="count-issues">
+                        {data.issues.length}
                       </span>
                     )}
-                  </button>
-                </>
-              )}
-            </Fragment>
-          ))}
+                    {t.id === 'mrs' && (
+                      <>
+                        <span className="tcount" data-testid="count-mrs">
+                          {data.mrs.length}/{data.mrs.length + data.skipped.length}
+                        </span>
+                        {threadTotal > 0 && (
+                          <span className="tthreads" title={`${threadOpen} open of ${threadTotal} threads`}>
+                            💬 {threadOpen}/{threadTotal}
+                          </span>
+                        )}
+                      </>
+                    )}
+                    {t.id === 'diff' && (
+                      <>
+                        {!flavorsOpen && (
+                          <span className="tflavor" data-testid="current-flavor">
+                            {tab === 'summarised' ? 'Summarised' : diffView === 'combined' ? 'Stacked' : 'Linear'}
+                          </span>
+                        )}
+                        <span className="tcount" data-testid="count-diff">
+                          {viewedCount}/{fileTotal}
+                        </span>
+                        {draftCount > 0 && (
+                          <span className="tdrafts" data-testid="count-drafts" title="Your drafts, not posted yet">
+                            {draftCount} {draftCount === 1 ? 'draft' : 'drafts'}
+                          </span>
+                        )}
+                      </>
+                    )}
+                    {t.id === 'ac' && (
+                      <span className="acdots" data-testid="ac-dots">
+                        {(r.ai?.criteria ?? []).length > 0 && (
+                          <span className="acmet">
+                            {(r.ai?.criteria ?? []).filter((c) => r.ai?.ac?.checklist?.find((e) => e.ac === c.name)?.state === 'covered').length} of{' '}
+                            {(r.ai?.criteria ?? []).length} met
+                          </span>
+                        )}
+                        {(r.ai?.criteria ?? []).map((c, n) => {
+                          const st = r.ai?.ac?.checklist?.find((e) => e.ac === c.name)?.state ?? 'none'
+                          return (
+                            <span key={c.name} className={`acdot ${st}`} title={c.name}>
+                              {n + 1}
+                            </span>
+                          )
+                        })}
+                      </span>
+                    )}
+                  </span>
+                </button>
+                {t.id === 'summarised' && (
+                  <>
+                    <button
+                      className={`flavor ${tab === 'diff' && diffView === 'mr' ? 'on' : ''}`}
+                      data-testid="flavor-mr"
+                      onClick={() => {
+                        setDiffView('mr')
+                        setTab('diff')
+                      }}
+                    >
+                      <RailIcon name="linear" />
+                      <span className="tlabel">Linear</span>
+                      <span className="tkey" aria-hidden="true">
+                        3
+                      </span>
+                    </button>
+                    <button
+                      className={`flavor ${tab === 'diff' && diffView === 'combined' ? 'on' : ''}`}
+                      data-testid="flavor-combined"
+                      disabled={!hasCombined}
+                      title={combinedTip}
+                      onClick={() => {
+                        setDiffView('combined')
+                        setTab('diff')
+                      }}
+                    >
+                      <RailIcon name="stacked" />
+                      <span className="tlabel">Stacked</span>
+                      <span className="tkey" aria-hidden="true">
+                        4
+                      </span>
+                      {partsBadge && (
+                        <span className="tmeta">
+                          <span className="parts">{r.data.combined.length} parts</span>
+                        </span>
+                      )}
+                    </button>
+                  </>
+                )}
+              </Fragment>
+            )
+          )}
         </div>
         <div className="reviewmain">
           {tab === 'diff' && <DiffTab mode="diff" visible={visibleKey} view={diffView} onView={setDiffView} />}

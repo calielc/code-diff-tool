@@ -236,7 +236,7 @@ kbd {
   gap: 6px;
   padding: 2px 0 6px;
 }
-/* One row for how the diff looks (View, Noise, Layout), one for which files show (the filters). */
+/* One row for how the diff looks (View, Changes, Diff view), one for which files show (the filters). */
 .toolrow {
   display: flex;
   flex-wrap: wrap;
@@ -1667,7 +1667,7 @@ tr.foldrow td {
   cursor: default;
 }
 
-/* The filters of the files stand in the file panel, under the box that searches the names. Noise and Layout are about the drawing, so they stand in the header of the file. */
+/* The filters of the files stand in the file panel, under the box that searches the names. Changes and Diff view are about the drawing, so they stand in the header of the file. */
 .filetree .filefilters {
   display: flex;
   flex-direction: column;
@@ -1934,7 +1934,7 @@ tr.foldrow td {
   color: var(--muted);
   font-size: 11px;
 }
-/* the header of a file: the counts stand at the right of the first line, and the Layout buttons at the right of the second */
+/* the header of a file: the counts stand at the right of the first line, and the Diff view buttons at the right of the second */
 .fileheader .fh1 .counts {
   font-size: 12px;
 }
@@ -2316,7 +2316,7 @@ td.commentscell .muted {
   color: var(--accent);
   font-weight: 600;
 }
-/* a lone Viewed chip (a file with no commits) is as tall as the groups and the Layout buttons */
+/* a lone Viewed chip (a file with no commits) is as tall as the groups and the Diff view buttons */
 .fileheader .fh2 > .headchip {
   box-sizing: border-box;
   min-height: 29px;
@@ -2666,4 +2666,71 @@ tr.minegroup.subgroup td {
 .reviewbody > .tabs button.flavor .tmeta {
   grid-area: meta;
   margin-left: 0;
+}
+
+/* the chevron of Diff view: how many unchanged lines show around a change in Inline and Split */
+.fgroup .ctxwrap {
+  position: relative;
+  display: inline-flex;
+  margin-left: 6px;
+}
+.ctxbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ctxbtn:hover,
+.ctxbtn.on {
+  background: var(--seg-on);
+  color: var(--accent);
+}
+.ctxmenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+.ctxmenu .ctxhead {
+  padding: 2px 8px 6px;
+  color: var(--muted);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ctxmenu button {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  font-size: 12.5px;
+  text-align: left;
+}
+.ctxmenu button:hover {
+  background: var(--panel);
+}
+.ctxmenu button.on {
+  background: var(--seg-on);
+  color: var(--accent);
+  font-weight: 600;
+}
+.ctxmenu button.on::after {
+  content: '✓';
 }

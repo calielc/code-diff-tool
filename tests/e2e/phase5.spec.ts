@@ -262,12 +262,12 @@ test('Unviewed and Commented are toggle buttons in the Show only group, with cou
   await app.close()
 })
 
-test('The Changes level and the file filters stand in the file panel, Layout in the header of the file, and Clear filters turns every filter off', async () => {
+test('The Changes level and the file filters stand in the file panel, Diff view in the header of the file, and Clear filters turns every filter off', async () => {
   const s = setup()
   const { app, page } = await open(s, fixtures(s, { [`GET ${EP(12)}/discussions`]: { json: [thread('d', 72, 'bob', 'a note')] } }))
   await toDiff(page)
 
-  // The Changes level and the filters of the files are in the file panel. Layout is in the one header of the diff panel, and there is no toolbar.
+  // The Changes level and the filters of the files are in the file panel. Diff view is in the one header of the diff panel, and there is no toolbar.
   await expect(page.getByTestId('filters-toggle')).toHaveAttribute('aria-expanded', 'false')
   await openFilters(page)
   const filters = page.locator('.filetree .filefilters .fgroup')
@@ -278,11 +278,11 @@ test('The Changes level and the file filters stand in the file panel, Layout in 
     'Changes'
   ])
   await expect(page.locator('.difftoolbar')).toHaveCount(0)
-  expect(await page.locator('.fileheader .fgroup').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))).toEqual(['Layout'])
+  expect(await page.locator('.fileheader .fgroup').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))).toEqual(['Diff view'])
 
   // The noise and layout buttons have short names
   await expect(page.getByRole('group', { name: 'Changes' }).getByRole('button')).toHaveText(['Code only', '+ Mechanical', 'All'])
-  await expect(page.getByRole('group', { name: 'Layout' }).getByRole('button')).toHaveText(['Inline', 'Split', 'Full'])
+  await expect(page.getByRole('group', { name: 'Diff view' }).getByRole('button')).toHaveText(['Inline', 'Split', 'Final', /^3/])
 
   // With no filter on there is no Clear button. A filter that hides the file shows it, and Clear brings the file back.
   await expect(page.getByTestId('clear-filters')).toHaveCount(0)

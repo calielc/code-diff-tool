@@ -32,6 +32,7 @@ import { parseBool, parseChoice, parseChoices, parseText } from '@shared/view-pr
 import { api } from '../api'
 import { GLOBAL, reviewScope, usePref } from '../prefs'
 import { nav, useNavField } from '../nav'
+import { CONTEXT_CHOICES, parseContext, withContext, type ContextSetting } from '@shared/context'
 import { Code, SyntaxNotice } from '../highlight/Code'
 import { FindBar } from './FindBar'
 import { useFileHighlight } from '../highlight/useFileHighlight'
@@ -260,6 +261,25 @@ export function DiffTab(props: {
   const { viewed, setViewed } = r
   const [noiseOpen, setNoiseOpen] = useState(false)
   const [layout, setLayout] = usePref<LayoutName>(GLOBAL, 'layout', (v) => parseChoice(v, ['inline', 'side', 'full'], 'inline'))
+  // How many unchanged lines show around a change in Inline and Split. The choice is the same for every review.
+  const [context, setContext] = usePref<ContextSetting>(GLOBAL, 'context', parseContext)
+  const [contextOpen, setContextOpen] = useState(false)
+  const contextRef = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!contextOpen) return
+    const away = (e: PointerEvent): void => {
+      if (!contextRef.current?.contains(e.target as Node)) setContextOpen(false)
+    }
+    const esc = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setContextOpen(false)
+    }
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [contextOpen])
   // The Files, Types and Comments filters narrow the files only when a button is on. With none on, every file shows.
   const toList = (v: Set<string>): string[] => [...v]
   const [statuses, setStatuses] = usePref(scope, key('statuses'), (v) => new Set(parseChoices(v, ['A', 'M', 'D'] as const)), toList)
@@ -898,21 +918,61 @@ export function DiffTab(props: {
     </div>
   )
   const layoutGroup = (
-    <div className="fgroup" role="group" aria-label="Layout">
-      <span className="glabel">Layout</span>
+    <div className="fgroup" role="group" aria-label="Diff view">
+      <span className="glabel">Diff view</span>
       <span className="seg">
         {(
           [
             ['inline', 'Inline'],
             ['side', 'Split'],
-            ['full', 'Full']
+            ['full', 'Final']
           ] as const
         ).map(([id, label]) => (
-          <button key={id} className={layout === id ? 'on' : ''} data-testid={'layout-' + id} onClick={() => setLayout(id)}>
+          <button
+            key={id}
+            className={layout === id ? 'on' : ''}
+            data-testid={'layout-' + id}
+            title={id === 'full' ? 'The new file as it will look, from its first line to its last' : undefined}
+            onClick={() => setLayout(id)}
+          >
             {label}
           </button>
         ))}
       </span>
+      {layout !== 'full' && (
+        <span className="ctxwrap" ref={contextRef}>
+          <button
+            className={contextOpen ? 'ctxbtn on' : 'ctxbtn'}
+            data-testid="context-toggle"
+            aria-haspopup="listbox"
+            aria-expanded={contextOpen}
+            title={`Unchanged lines around a change: ${context === 'all' ? 'all' : context}`}
+            onClick={() => setContextOpen(!contextOpen)}
+          >
+            <span data-testid="context-value">{context === 'all' ? 'All' : context}</span> <span aria-hidden="true">▾</span>
+          </button>
+          {contextOpen && (
+            <div className="ctxmenu" role="listbox" aria-label="Lines of context">
+              <div className="ctxhead">Lines around a change</div>
+              {CONTEXT_CHOICES.map((c) => (
+                <button
+                  key={c}
+                  role="option"
+                  aria-selected={context === c}
+                  className={context === c ? 'on' : ''}
+                  data-testid={'context-' + c}
+                  onClick={() => {
+                    setContext(c)
+                    setContextOpen(false)
+                  }}
+                >
+                  {c === 'all' ? 'All' : c}
+                </button>
+              ))}
+            </div>
+          )}
+        </span>
+      )}
     </div>
   )
   const diffControls = layoutGroup
@@ -1142,6 +1202,7 @@ export function DiffTab(props: {
                         focusLine={e.id === current?.id ? focusLine : null}
                         controls={i === 0 ? diffControls : undefined}
                         layout={layout}
+                        context={context}
                         commentFilter={commentFilter}
                         commit={commitSel?.id === e.id ? commitSel.sha : null}
                         onCommit={(sha) => setCommitSel(sha ? { id: e.id, sha } : null)}
@@ -1160,6 +1221,7 @@ export function DiffTab(props: {
                     focusLine={focusLine}
                     controls={diffControls}
                     layout={layout}
+                    context={context}
                     commentFilter={commentFilter}
                     commit={commit}
                     onCommit={(sha) => setCommitSel(sha && current ? { id: current.id, sha } : null)}
@@ -1254,9 +1316,10 @@ function FileBody(props: {
   viewed: boolean
   onViewed: (on: boolean) => void
   focusLine: number | null
-  /** The Layout group. The first file of the panel shows it in its header, so the panel has one header only. */
+  /** The Diff view group. The first file of the panel shows it in its header, so the panel has one header only. */
   controls?: React.ReactNode
   layout: LayoutName
+  context: ContextSetting
   /** Which threads show: open ones, resolved ones, or all when it is empty. */
   commentFilter: Set<CommentKind>
   /** The commit whose change to the file is shown, or null for HEAD. */
@@ -1386,7 +1449,9 @@ function FileBody(props: {
 
   // Threads on lines that the noise level hides, and threads on the whole file (file 02 section 8.1).
   const mr = entry.mrKey ? r.mrByKey(entry.mrKey) : undefined
-  const shownLines = lv.hunks.flat()
+  // The hunks of the Inline and Split layouts, with the lines of context that the reviewer chose
+  const hunks = useMemo(() => withContext(lv.hunks, file.lines, props.context), [lv, file.lines, props.context])
+  const shownLines = hunks.flat()
   const fileThreadsAll = mr ? mr.snapshot.threads.filter((t) => threadOnFile(t, file.path, file.oldPath)) : []
   const hidden = fileThreadsAll.filter((t) => !shownLines.some((l) => positionMatchesLine(t.position!, l)) && threadShown(t))
   const wholeFile = mr ? fileThreads(mr.snapshot.threads, file.path).filter(threadShown) : []
@@ -1548,7 +1613,7 @@ function FileBody(props: {
       body = (
         <table className="diff side" data-testid="diff-table">
           <tbody>
-            {lv.hunks.map((h, i) => {
+            {hunks.map((h, i) => {
               const rows: React.ReactNode[] = [hunkRow('h' + i, h, 5)]
               let j = 0
               while (j < h.length) {
@@ -1645,7 +1710,7 @@ function FileBody(props: {
       body = (
         <table className="diff" data-testid="diff-table">
           <tbody>
-            {lv.hunks.map((h, i) => [
+            {hunks.map((h, i) => [
               hunkRow('h' + i, h, 4),
               ...h.flatMap((l, j) => {
                 const id = i + ':' + j

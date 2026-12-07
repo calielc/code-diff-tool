@@ -1,33 +1,10 @@
 import { emptyLevel, LEVELS, type FileObject, type FileStatus, type Level, type LevelName, type LineObj, type LineTarget } from '@shared/diff'
+import { BUILT_CONTEXT, groupHunks } from '@shared/context'
 import { compute, fromChangedLines, type Step } from './myers'
 import { cleanLine, detectRenames, isGenerated, keysFor, type Rename } from './noise'
 
-const CONTEXT = 3
-
 /** Group a level's lines into hunks with 3 lines of context (file 03 section 7). */
-export function buildHunks(lines: LineObj[]): LineObj[][] {
-  const hunks: LineObj[][] = []
-  let previousEnd = 0
-  let index = 0
-  while (index < lines.length) {
-    if (lines[index].t === ' ') {
-      index++
-      continue
-    }
-    const start = Math.max(previousEnd, index - CONTEXT)
-    let lastChange = index
-    let scan = index
-    while (scan < lines.length && scan - lastChange <= 2 * CONTEXT + 1) {
-      if (lines[scan].t !== ' ') lastChange = scan
-      scan++
-    }
-    const end = Math.min(lines.length, lastChange + CONTEXT + 1)
-    hunks.push(lines.slice(start, end))
-    previousEnd = end
-    index = end
-  }
-  return hunks
-}
+export const buildHunks = (lines: LineObj[]): LineObj[][] => groupHunks(lines, BUILT_CONTEXT)
 
 /** The text of one side of a file: its lines, or null when there is no such side or it is binary. */
 export interface Side {

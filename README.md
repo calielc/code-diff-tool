@@ -12,7 +12,7 @@ The picture shows made-up data. `docs/FEATURES.md` describes every feature with 
 - The Issues tab lists the issues with their status and acceptance criteria. You can paste Jira keys or add spec files (`.md`, `.txt` or `.html`).
 - The Code changes tab lists the changes with their state, pipeline, approvals, threads and review status. It shows if a change is behind its target branch. Every column sorts. You can approve, mark as ready or mark as draft from the table.
 - The tabs are Code changes, Summarised, Diff, Issues and Acceptance criteria.
-- The Diff tab shows the files of all the changes in a tree. You can read the diff inline, side by side or as a full file. A noise filter hides blank lines, comments and imports. The characters that changed inside a line are marked.
+- The Diff tab shows the files of all the changes in a tree. You can read the diff inline, side by side or as the final file, with the number of lines around a change that you choose. A noise filter hides blank lines, comments and imports. The characters that changed inside a line are marked.
 - Filters by file status, file type and comments (open or resolved). A filter with no button on shows everything.
 - You can pick one commit of a change and see only what it changed, and mark files and commits as viewed. Marking HEAD as viewed marks the commits before it.
 - Comments, replies and review submissions go to GitLab or GitHub. Your comments stay as drafts until you post them.

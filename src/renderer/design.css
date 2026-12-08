@@ -2288,6 +2288,8 @@ td.commentscell .muted {
 .fileheader .fh2 .commits {
   box-sizing: border-box;
   min-height: 29px;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 5px;
   padding: 0 4px 0 4px;
   border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);

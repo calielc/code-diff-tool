@@ -259,6 +259,12 @@ test('Unviewed and Commented are toggle buttons in the Show only group, with cou
   await only.click()
   await expect(only).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('file-src/a.txt')).toHaveCount(1)
+
+  // Both on is an OR: the file is viewed (so Unviewed alone hides it) but has a thread, so it shows
+  await hide.click()
+  await expect(hide).toHaveAttribute('aria-pressed', 'true')
+  await expect(only).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('file-src/a.txt')).toHaveCount(1)
   await app.close()
 })
 

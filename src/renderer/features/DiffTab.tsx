@@ -95,6 +95,9 @@ interface TreeNode {
   entry?: Entry
 }
 
+/** The most commit chips in the header of a file. The older commits go in the "+N more" list. */
+const COMMIT_CHIPS = 10
+
 /** In Stacked, how many change requests of the part change a file. A hover lists them. Nothing shows in Linear, where a file has one owner. */
 function StackBadge(props: { touchedBy: Entry['touchedBy'] }): React.JSX.Element | null {
   const { touchedBy } = props
@@ -410,14 +413,18 @@ export function DiffTab(props: {
     const t = threadsOf(e)
     return (commentFilter.has('open') && t.open > 0) || (commentFilter.has('resolved') && t.resolved > 0)
   }
+  // Show only is an OR: with both buttons on, a file shows when it is unviewed or has comments.
+  const matchesShowOnly = (e: Entry): boolean => {
+    if (!hideViewed && !onlyComments) return true
+    return (hideViewed && !viewed.has(e.id)) || (onlyComments && hasComments(e))
+  }
   const facetted = useMemo(
     () =>
       shown.filter(
         (e) =>
           (statuses.size === 0 || statuses.has(statusOf(e))) &&
           (kinds.size === 0 || kinds.has(fileKind(e.file.path, e.file.binary))) &&
-          !(hideViewed && viewed.has(e.id)) &&
-          (!onlyComments || hasComments(e)) &&
+          matchesShowOnly(e) &&
           matchesComments(e)
       ),
     [shown, statuses, kinds, hideViewed, onlyComments, commentFilter, viewed, r.drafts, result] // eslint-disable-line react-hooks/exhaustive-deps
@@ -1763,7 +1770,7 @@ function FileBody(props: {
         <div className="fh2">
           {entry.mrKey && (
             <span className="commits" data-testid="commit-chips">
-              {commits.length > 3 && (
+              {commits.length > COMMIT_CHIPS && (
                 <select
                   className="morecommits mono"
                   aria-label="Older commits"
@@ -1771,15 +1778,15 @@ function FileBody(props: {
                   data-testid="more-commits"
                   onChange={(e) => e.target.value && setCommit(e.target.value)}
                 >
-                  <option value="">+{commits.length - 3} more</option>
-                  {commits.slice(0, -3).map((c) => (
+                  <option value="">+{commits.length - COMMIT_CHIPS} more</option>
+                  {commits.slice(0, -COMMIT_CHIPS).map((c) => (
                     <option key={c.sha} value={c.sha}>
                       {c.short} {c.subject}
                     </option>
                   ))}
                 </select>
               )}
-              {commits.slice(-3).map((c) => (
+              {commits.slice(-COMMIT_CHIPS).map((c) => (
                 <label
                   key={c.sha}
                   className={`commitchip mono ${commit === c.sha ? 'on' : ''}`}

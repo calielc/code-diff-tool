@@ -396,7 +396,8 @@ test.describe('the filters', () => {
 
     // Act
     await states.getByRole('button', { name: /^Merged/ }).click()
-    await approvals.getByRole('button', { name: /^Approved/ }).click()
+    await approvals.getByRole('button', { name: /^Approved by me/ }).click()
+    await approvals.getByRole('button', { name: /^Approved by others/ }).click()
 
     // Assert
     expect(await rowOrder(page)).toEqual([33, 22, 25, 26])
@@ -407,7 +408,7 @@ test.describe('the filters', () => {
       'aria-pressed',
       'false'
     )
-    await expect(page.getByRole('group', { name: 'Show change requests by approval' }).getByRole('button', { name: /^Approved/ })).toHaveAttribute(
+    await expect(page.getByRole('group', { name: 'Show change requests by approval' }).getByRole('button', { name: /^Approved by others/ })).toHaveAttribute(
       'aria-pressed',
       'false'
     )
@@ -435,7 +436,8 @@ test.describe('the filters', () => {
     const approvals = page.getByRole('group', { name: 'Show change requests by approval' })
 
     // Act
-    await approvals.getByRole('button', { name: /^Approved/ }).click()
+    await approvals.getByRole('button', { name: /^Approved by me/ }).click()
+    await approvals.getByRole('button', { name: /^Approved by others/ }).click()
     await approvals.getByRole('button', { name: /^Not approved/ }).click()
 
     // Assert
@@ -535,10 +537,9 @@ test.describe('the group buttons', () => {
     await setMode(page, 'Approval')
 
     // Act
-    await page
-      .getByRole('group', { name: 'Show change requests by approval' })
-      .getByRole('button', { name: /^Approved/ })
-      .click()
+    const approvalPills = page.getByRole('group', { name: 'Show change requests by approval' })
+    await approvalPills.getByRole('button', { name: /^Approved by me/ }).click()
+    await approvalPills.getByRole('button', { name: /^Approved by others/ }).click()
 
     // Assert
     expect(await sequence(page)).toEqual(['G:Not approved · 4', 33, 22, 25, 26])

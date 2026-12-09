@@ -2017,12 +2017,19 @@ const APPROVAL_SEED: SeedChange[] = [
 ]
 const approvalFixture = (extra: { snapshotSleepMs?: number } = {}): Fixture => changesFixture(APPROVAL_SEED, extra)
 const approvalGroup = (page: Page): Locator => page.getByRole('group', { name: 'Show change requests by approval' })
-const apill = (page: Page, which: 'Approved' | 'Not approved'): Locator => approvalGroup(page).getByRole('button', { name: new RegExp(`^${which}`) })
+// In these fixtures the signed-in user approves nothing, so the old Approved pill is Approved by others.
+const apill = (page: Page, which: 'Approved' | 'Not approved' | 'Approved by me'): Locator =>
+  approvalGroup(page).getByRole('button', { name: new RegExp(`^${which === 'Approved' ? 'Approved by others' : which}`) })
+/** The old Approved pill, now two: a click turns Approved by me and Approved by others together. */
+const toggleApproved = async (page: Page): Promise<void> => {
+  await apill(page, 'Approved by me').click()
+  await apill(page, 'Approved').click()
+}
 const shownTitles = (page: Page): Promise<string[]> => rows(page).evaluateAll((els) => els.map((e) => e.querySelector('td.titlecell > div')?.textContent ?? ''))
 const sortedTitles = async (page: Page): Promise<string[]> => (await shownTitles(page)).sort()
 
 test.describe('the approval filter', () => {
-  test('a second pill group Show changes by approval has the pills Approved and Not approved, both on at the start, and shows the same rows as before', async () => {
+  test('a second pill group Show changes by approval has the pills Approved by me, Approved by others and Not approved, all on at the start, and shows the same rows as before', async () => {
     // Arrange
     const { page } = await start(approvalFixture())
 
@@ -2034,8 +2041,9 @@ test.describe('the approval filter', () => {
     const group = approvalGroup(page)
     await expect(group).toHaveClass(/seg/)
     await expect(group).toHaveClass(/toggles/)
-    await expect(group.getByRole('button')).toHaveCount(2)
-    await expect(group.getByRole('button')).toHaveText([/^Approved/, /^Not approved/])
+    await expect(group.getByRole('button')).toHaveCount(3)
+    await expect(group.getByRole('button')).toHaveText([/^Approved by me/, /^Approved by others/, /^Not approved/])
+    await expect(apill(page, 'Approved by me')).toHaveAttribute('aria-pressed', 'true')
     await expect(apill(page, 'Approved')).toHaveAttribute('aria-pressed', 'true')
     await expect(apill(page, 'Not approved')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('group', { name: 'Show change requests by state' })).toHaveCount(1)
@@ -2051,7 +2059,7 @@ test.describe('the approval filter', () => {
     await snapshotsLoaded(page)
 
     // Assert: Alpha has one approval, Bravo two, Delta one on GitHub
-    await expect(apill(page, 'Approved')).toHaveText(/^Approved\s*3$/)
+    await expect(apill(page, 'Approved')).toHaveText(/^Approved by others\s*3$/)
     await expect(apill(page, 'Not approved')).toHaveText(/^Not approved\s*2$/)
   })
 
@@ -2063,23 +2071,23 @@ test.describe('the approval filter', () => {
 
     // Act and assert: Draft on adds Foxtrot (approved) and Golf
     await pill(page, 'Draft').click()
-    await expect(apill(page, 'Approved')).toHaveText(/^Approved\s*4$/)
+    await expect(apill(page, 'Approved')).toHaveText(/^Approved by others\s*4$/)
     await expect(apill(page, 'Not approved')).toHaveText(/^Not approved\s*3$/)
 
     // Act and assert: Open off leaves only the drafts
     await pill(page, 'Open').click()
-    await expect(apill(page, 'Approved')).toHaveText(/^Approved\s*1$/)
+    await expect(apill(page, 'Approved')).toHaveText(/^Approved by others\s*1$/)
     await expect(apill(page, 'Not approved')).toHaveText(/^Not approved\s*1$/)
 
     // Act and assert: every state on
     await pill(page, 'Open').click()
     await pill(page, 'Merged').click()
     await pill(page, 'Closed').click()
-    await expect(apill(page, 'Approved')).toHaveText(/^Approved\s*5$/)
+    await expect(apill(page, 'Approved')).toHaveText(/^Approved by others\s*5$/)
     await expect(apill(page, 'Not approved')).toHaveText(/^Not approved\s*5$/)
 
     // Act and assert: the approval pills do not change the state counts
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
     await apill(page, 'Not approved').click()
     await expect(pill(page, 'Draft')).toContainText('2')
     await expect(pill(page, 'Open')).toContainText('5')
@@ -2094,10 +2102,10 @@ test.describe('the approval filter', () => {
     await snapshotsLoaded(page)
 
     // Act
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
 
     // Assert
-    await expect(apill(page, 'Approved')).toHaveText(/^Approved\s*3$/)
+    await expect(apill(page, 'Approved')).toHaveText(/^Approved by others\s*3$/)
     await expect(apill(page, 'Not approved')).toHaveText(/^Not approved\s*2$/)
   })
 
@@ -2108,7 +2116,7 @@ test.describe('the approval filter', () => {
     await snapshotsLoaded(page)
 
     // Act
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
 
     // Assert
     await expect(apill(page, 'Approved')).toHaveAttribute('aria-pressed', 'false')
@@ -2116,7 +2124,7 @@ test.describe('the approval filter', () => {
     expect(await sortedTitles(page)).toEqual(['Charlie', 'Echo'])
 
     // Act and assert
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
     await expect(apill(page, 'Approved')).toHaveAttribute('aria-pressed', 'true')
     expect(await sortedTitles(page)).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'])
   })
@@ -2143,7 +2151,7 @@ test.describe('the approval filter', () => {
     await snapshotsLoaded(page)
 
     // Act
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
     await apill(page, 'Not approved').click()
 
     // Assert: the 5 open changes, the approved and the not approved ones, under one header
@@ -2177,11 +2185,11 @@ test.describe('the approval filter', () => {
       /^[▴▾]?\s*Merged\s*·\s*2$/,
       /^[▴▾]?\s*Closed\s*·\s*1$/
     ])
-    await expect(apill(page, 'Approved')).toHaveText(/^Approved\s*5$/)
+    await expect(apill(page, 'Approved')).toHaveText(/^Approved by others\s*5$/)
     await expect(apill(page, 'Not approved')).toHaveText(/^Not approved\s*5$/)
 
     // Act and assert: the approval pills still filter
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
     expect(await sortedTitles(page)).toEqual(['Charlie', 'Echo', 'Golf', 'India', 'Juliet'])
   })
 
@@ -2193,7 +2201,7 @@ test.describe('the approval filter', () => {
 
     // Act: Draft on, Approved off
     await pill(page, 'Draft').click()
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
 
     // Assert: the not approved open and draft changes
     expect(await sortedTitles(page)).toEqual(['Charlie', 'Echo', 'Golf'])
@@ -2206,7 +2214,7 @@ test.describe('the approval filter', () => {
 
     // Act: Not approved off, Approved on
     await apill(page, 'Not approved').click()
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
 
     // Assert
     expect(await sortedTitles(page)).toEqual(['Foxtrot'])
@@ -2239,7 +2247,7 @@ test.describe('the approval filter', () => {
 
     // Act and assert: swap the pills, Repo mode drops acme/web only when it has no row left
     await apill(page, 'Not approved').click()
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
     await chooseMode(page, 'Repository')
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*acme\/web\s*·\s*1$/, /^[▴▾]?\s*team\/backend\/x\s*·\s*4$/])
     expect(await sortedTitles(page)).toEqual(['Charlie', 'Echo', 'Golf', 'India', 'Juliet'])
@@ -2252,14 +2260,14 @@ test.describe('the approval filter', () => {
     await snapshotsLoaded(page)
 
     // Act
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
     await openTab(page, 'reviewer')
     await snapshotsLoaded(page)
 
     // Assert: Kilo is approved and Lima is not, and this tab still has both pills on, because the pill is off in the other tab only
     await expect(apill(page, 'Approved')).toHaveAttribute('aria-pressed', 'true')
     await expect(apill(page, 'Not approved')).toHaveAttribute('aria-pressed', 'true')
-    await expect(apill(page, 'Approved')).toHaveText(/^Approved\s*1$/)
+    await expect(apill(page, 'Approved')).toHaveText(/^Approved by others\s*1$/)
     await expect(apill(page, 'Not approved')).toHaveText(/^Not approved\s*1$/)
     expect(await sortedTitles(page)).toEqual(['Kilo', 'Lima'])
 
@@ -2292,7 +2300,7 @@ test.describe('the approval filter', () => {
     const env = makeEnv()
     const first = await start(approvalFixture(), { env })
     await openTab(first.page, 'assigned')
-    await apill(first.page, 'Approved').click()
+    await toggleApproved(first.page)
     await expect(apill(first.page, 'Approved')).toHaveAttribute('aria-pressed', 'false')
     await app?.close()
     await forge?.close()
@@ -2315,18 +2323,18 @@ test.describe('the approval filter', () => {
 
     // Assert: nothing is loaded, so all 5 open changes are not approved
     await expect(rows(page)).toHaveCount(5)
-    await expect(apill(page, 'Approved')).toHaveText(/^Approved\s*0$/)
+    await expect(apill(page, 'Approved')).toHaveText(/^Approved by others\s*0$/)
     await expect(apill(page, 'Not approved')).toHaveText(/^Not approved\s*5$/)
 
     // Act: Approved off while the details are on their way
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
 
     // Assert: all rows stay while they wait, and the approved ones leave when the details arrive
     await expect(rows(page)).toHaveCount(5)
     await snapshotsLoaded(page)
     await expect(rows(page)).toHaveCount(2)
     expect(await sortedTitles(page)).toEqual(['Charlie', 'Echo'])
-    await expect(apill(page, 'Approved')).toHaveText(/^Approved\s*3$/)
+    await expect(apill(page, 'Approved')).toHaveText(/^Approved by others\s*3$/)
     await expect(apill(page, 'Not approved')).toHaveText(/^Not approved\s*2$/)
   })
 
@@ -2355,14 +2363,14 @@ test.describe('the approval filter', () => {
     await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
 
     // Act
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
 
     // Assert: Alpha is hidden but still counted
     await expect(row(page, 'Alpha')).toHaveCount(0)
     await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
 
     // Act and assert: it is still ticked when it shows again
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
     await expect(page.getByRole('checkbox', { name: 'Select Alpha' })).toBeChecked()
     await expect(page.getByTestId('new-review')).toHaveText('Start review (2)')
   })
@@ -2416,7 +2424,7 @@ test.describe('grouping by approval', () => {
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*Approved\s*·\s*4$/, /^[▴▾]?\s*Not approved\s*·\s*3$/])
 
     // Act and assert: Approved off
-    await apill(page, 'Approved').click()
+    await toggleApproved(page)
     await expect(page.getByTestId('group-row')).toHaveText([/^[▴▾]?\s*Not approved\s*·\s*3$/])
 
     // Act and assert: Not approved off as well, so the approval filters nothing and the headers come back with every row of the shown states

@@ -152,13 +152,14 @@ export type MrStateKey = 'draft' | 'opened' | 'merged' | 'closed'
 
 export interface MrFilters {
   states: Record<MrStateKey, boolean>
-  approvals: { approved: boolean; notApproved: boolean }
+  /** Approved by me and approved by others can both match one change. Not approved is a change that nobody approved. */
+  approvals: { approvedByMe: boolean; approvedByOthers: boolean; notApproved: boolean }
 }
 
 /** Draft, Open and Merged on, Closed off, both approval buttons on. */
 export const DEFAULT_MR_FILTERS: MrFilters = {
   states: { draft: true, opened: true, merged: true, closed: false },
-  approvals: { approved: true, notApproved: true }
+  approvals: { approvedByMe: true, approvedByOthers: true, notApproved: true }
 }
 
 /** An open draft is draft. A draft that is merged or closed is merged or closed. */
@@ -167,12 +168,17 @@ export function mrStateKey(mr: { state: ChangeState; draft: boolean }): MrStateK
   return mr.state === 'merged' ? 'merged' : 'closed'
 }
 
-/** A group with every button off filters nothing. */
-export function mrVisible(mr: { state: ChangeState; draft: boolean; approverCount: number }, filters: MrFilters): boolean {
+/** A group with every button off filters nothing. `approvedByMe` says that the viewer is one of the approvers, and the others are the rest of them. */
+export function mrVisible(mr: { state: ChangeState; draft: boolean; approverCount: number; approvedByMe?: boolean }, filters: MrFilters): boolean {
   const states = Object.values(filters.states)
   const stateOk = !states.some(Boolean) || filters.states[mrStateKey(mr)]
-  const { approved, notApproved } = filters.approvals
-  const approvalOk = !approved && !notApproved ? true : mr.approverCount > 0 ? approved : notApproved
+  const { approvedByMe, approvedByOthers, notApproved } = filters.approvals
+  const byMe = mr.approvedByMe === true
+  const byOthers = mr.approverCount - (byMe ? 1 : 0) > 0
+  const approvalOk =
+    !approvedByMe && !approvedByOthers && !notApproved
+      ? true
+      : (approvedByMe && byMe) || (approvedByOthers && byOthers) || (notApproved && mr.approverCount === 0)
   return stateOk && approvalOk
 }
 

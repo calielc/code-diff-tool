@@ -47,8 +47,12 @@ export function mineWanted(item: MineItem, now: number): boolean {
   return Date.parse(item.updatedAt) >= now - MINE_WINDOW_MS
 }
 
-/** Both approval pills are on at the start. */
-export const DEFAULT_MINE_APPROVALS: Record<'approved' | 'notApproved', boolean> = { approved: true, notApproved: true }
+/** All three approval pills are on at the start. */
+export const DEFAULT_MINE_APPROVALS: Record<'approvedByMe' | 'approvedByOthers' | 'notApproved', boolean> = {
+  approvedByMe: true,
+  approvedByOthers: true,
+  notApproved: true
+}
 
 /** One item for each url. The roles of the copies are joined without repeats. The inputs are not changed. */
 export function mergeMine(lists: MineItem[][]): MineItem[] {

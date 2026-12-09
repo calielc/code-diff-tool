@@ -258,7 +258,7 @@ describe('DEFAULT_MINE_APPROVALS', () => {
     const approvals = DEFAULT_MINE_APPROVALS
 
     // Assert
-    expect(approvals).toEqual({ approved: true, notApproved: true })
+    expect(approvals).toEqual({ approvedByMe: true, approvedByOthers: true, notApproved: true })
   })
 })
 

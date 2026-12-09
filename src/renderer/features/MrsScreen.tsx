@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { reviewLabel, reviewLabelTip, type BuildResult } from '@shared/review'
 import { DEFAULT_MR_FILTERS, DEFAULT_MR_SORT, approveAllCandidates, mrStateKey, mrVisible, SORT_KEYS, type MrSortKey } from '@shared/mr-table'
-import { rowFromSnapshot, stateCounts, type RowGroupMode } from '@shared/mr-rows'
+import { rowApprovalFacts, rowFromSnapshot, stateCounts, type RowGroupMode } from '@shared/mr-rows'
 import { parseBool, parseChoice, parseFlags, parseGroupModes, parseList, parseSort, sortToPref } from '@shared/view-prefs'
 import { api } from '../api'
 import { GLOBAL, reviewScope, usePref } from '../prefs'
@@ -196,7 +196,7 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
       people: r.people
     }))
   const stateCount = stateCounts(rows)
-  const hiddenCount = rows.filter((x) => !mrVisible({ state: x.state, draft: x.draft, approverCount: x.snapshot!.approvals.approvedBy.length }, filters)).length
+  const hiddenCount = rows.filter((x) => !mrVisible({ state: x.state, draft: x.draft, ...rowApprovalFacts(x) }, filters)).length
   const canApproveCount = rows.filter((x) => x.state === 'opened' && x.snapshot!.approvals.userCanApprove).length
   const approveAllNow = approveAllCandidates(
     rows.map((x) => ({
@@ -214,7 +214,7 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
   const visibleKey = useCallback(
     (key: string): boolean => {
       const m = rows.find((x) => x.id === key)
-      return !m || mrVisible({ state: m.state, draft: m.draft, approverCount: m.snapshot!.approvals.approvedBy.length }, filters)
+      return !m || mrVisible({ state: m.state, draft: m.draft, ...rowApprovalFacts(m) }, filters)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data, filters]
@@ -257,10 +257,13 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
     if (!r.nav) return
     const info = r.mrByKey(r.nav.mr)?.snapshot.info
     if (info && !visibleKey(r.nav.mr)) {
-      const approved = (r.mrByKey(r.nav.mr)?.snapshot.approvals.approvedBy.length ?? 0) > 0
+      const target = rows.find((x) => x.id === r.nav!.mr)
+      const facts = target ? rowApprovalFacts(target) : { approverCount: 0, approvedByMe: false }
+      // Turn on the one pill that shows the change: by me, else by others, else not approved.
+      const pill = facts.approverCount === 0 ? 'notApproved' : facts.approvedByMe ? 'approvedByMe' : 'approvedByOthers'
       setFilters({
         states: { ...filters.states, [mrStateKey(info)]: true },
-        approvals: { ...filters.approvals, [approved ? 'approved' : 'notApproved']: true }
+        approvals: { ...filters.approvals, [pill]: true }
       })
     }
     setTab('diff')

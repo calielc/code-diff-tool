@@ -111,14 +111,14 @@ const snapshotRow = (n: number, over: { state?: ChangeState; draft?: boolean; ap
 
 const filters = (states: Partial<Record<MrStateKey, boolean>> = {}, approvals: Partial<MrFilters['approvals']> = {}): MrFilters => ({
   states: { draft: true, opened: true, merged: true, closed: true, ...states },
-  approvals: { approved: true, notApproved: true, ...approvals }
+  approvals: { approvedByMe: true, approvedByOthers: true, notApproved: true, ...approvals }
 })
 const ALL_ON = filters()
 const OPEN_ONLY = filters({ draft: false, merged: false, closed: false })
 const ONLY_APPROVED = filters({}, { notApproved: false })
-const ONLY_NOT_APPROVED = filters({}, { approved: false })
+const ONLY_NOT_APPROVED = filters({}, { approvedByMe: false, approvedByOthers: false })
 const NO_STATES = filters({ draft: false, opened: false, merged: false, closed: false })
-const NO_APPROVALS = filters({}, { approved: false, notApproved: false })
+const NO_APPROVALS = filters({}, { approvedByMe: false, approvedByOthers: false, notApproved: false })
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 const STATE_ORDER: MrStateKey[] = ['draft', 'opened', 'merged', 'closed']
@@ -394,7 +394,7 @@ describe('approvalCounts', () => {
     const counts = approvalCounts(rows, filters().states)
 
     // Assert
-    expect(counts).toEqual({ approved: 3, notApproved: 4 })
+    expect(counts).toEqual({ approvedByMe: 0, approvedByOthers: 3, notApproved: 4 })
   })
 
   it('counts only the rows whose state is enabled', () => {
@@ -414,9 +414,9 @@ describe('approvalCounts', () => {
     const everything = approvalCounts(rows, ALL_ON.states)
 
     // Assert
-    expect(openOnly).toEqual({ approved: 1, notApproved: 1 })
-    expect(openAndMerged).toEqual({ approved: 2, notApproved: 2 })
-    expect(everything).toEqual({ approved: 3, notApproved: 3 })
+    expect(openOnly).toEqual({ approvedByMe: 0, approvedByOthers: 1, notApproved: 1 })
+    expect(openAndMerged).toEqual({ approvedByMe: 0, approvedByOthers: 2, notApproved: 2 })
+    expect(everything).toEqual({ approvedByMe: 0, approvedByOthers: 3, notApproved: 3 })
   })
 
   it('gives 0 and 0 for no rows and when every state is off', () => {
@@ -428,8 +428,8 @@ describe('approvalCounts', () => {
     const off = approvalCounts(rows, NO_STATES.states)
 
     // Assert
-    expect(empty).toEqual({ approved: 0, notApproved: 0 })
-    expect(off).toEqual({ approved: 0, notApproved: 0 })
+    expect(empty).toEqual({ approvedByMe: 0, approvedByOthers: 0, notApproved: 0 })
+    expect(off).toEqual({ approvedByMe: 0, approvedByOthers: 0, notApproved: 0 })
   })
 
   it('does not change the rows it is given', () => {
@@ -442,6 +442,46 @@ describe('approvalCounts', () => {
 
     // Assert
     expect(JSON.stringify(rows)).toBe(before)
+  })
+})
+
+describe('approved by me and approved by others', () => {
+  it('counts a row for each pill that matches it, and not approved only for a row with no approver', () => {
+    // Arrange
+    const rows = [
+      row(1, { approvedBy: ['me'] }),
+      row(2, { approvedBy: ['kim'] }),
+      row(3, { approvedBy: ['me', 'kim'] }),
+      row(4, { approvedBy: [] }),
+      row(5, { approvedBy: null })
+    ]
+
+    // Act
+    const counts = approvalCounts(rows, ALL_ON.states)
+
+    // Assert
+    expect(counts).toEqual({ approvedByMe: 2, approvedByOthers: 2, notApproved: 2 })
+  })
+
+  it('shows the rows that the lit pills match', () => {
+    // Arrange
+    const rows = [row(1, { approvedBy: ['me'] }), row(2, { approvedBy: ['kim'] }), row(3, { approvedBy: ['me', 'kim'] }), row(4, { approvedBy: [] })]
+    const ids = (f: MrFilters): number[] => groupRows(rows, 'none', NO_ORDER, f)[0].rows.map((r) => r.iid)
+    const only = (key: 'approvedByMe' | 'approvedByOthers' | 'notApproved'): MrFilters =>
+      filters({}, { approvedByMe: key === 'approvedByMe', approvedByOthers: key === 'approvedByOthers', notApproved: key === 'notApproved' })
+
+    // Act and Assert
+    expect(ids(only('approvedByMe')).sort()).toEqual([1, 3])
+    expect(ids(only('approvedByOthers')).sort()).toEqual([2, 3])
+    expect(ids(only('notApproved'))).toEqual([4])
+  })
+
+  it('never calls a row approved by me when the viewer is not known', () => {
+    // Arrange
+    const r = { ...row(1, { approvedBy: ['me'] }), viewer: '' }
+
+    // Act and Assert
+    expect(approvalCounts([r], ALL_ON.states)).toEqual({ approvedByMe: 0, approvedByOthers: 1, notApproved: 0 })
   })
 })
 
@@ -773,7 +813,7 @@ describe('groupRows in none mode', () => {
     const rows = [row(1, { approvedBy: ['kim'] })]
 
     // Act
-    const groups = groupRows(rows, 'none', NO_ORDER, filters({}, { approved: false }))
+    const groups = groupRows(rows, 'none', NO_ORDER, filters({}, { approvedByMe: false, approvedByOthers: false }))
 
     // Assert
     expect(groups).toEqual([{ key: null, label: null, state: null, rows: [] }])
@@ -1350,7 +1390,7 @@ describe('groupRows with the filters', () => {
     // Arrange
     const mixed = [...rows, row(6, { state: 'merged', approvedBy: ['kim'] })]
     const noStatesOnlyApproved = filters({ draft: false, opened: false, merged: false, closed: false }, { notApproved: false })
-    const mergedOnlyNoApprovals = filters({ draft: false, opened: false, closed: false }, { approved: false, notApproved: false })
+    const mergedOnlyNoApprovals = filters({ draft: false, opened: false, closed: false }, { approvedByMe: false, approvedByOthers: false, notApproved: false })
 
     // Act
     const a = iids(groupRows(mixed, 'none', NO_ORDER, noStatesOnlyApproved)[0].rows).sort()
@@ -1481,7 +1521,10 @@ describe('mineRows', () => {
 })
 
 describe('groupRows with the defaults of the home lists', () => {
-  const filtersFrom = (states: Record<MineState, boolean>, approvals: { approved: boolean; notApproved: boolean }): MrFilters => ({
+  const filtersFrom = (
+    states: Record<MineState, boolean>,
+    approvals: { approvedByMe: boolean; approvedByOthers: boolean; notApproved: boolean }
+  ): MrFilters => ({
     states: { draft: states.draft, opened: states.opened, merged: states.merged, closed: states.closed },
     approvals
   })

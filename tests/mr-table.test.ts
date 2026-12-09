@@ -386,7 +386,7 @@ describe('approveAllCandidates', () => {
 describe('mrStateKey and mrVisible', () => {
   const all = (over: Partial<MrFilters['states']> = {}, approvals: Partial<MrFilters['approvals']> = {}): MrFilters => ({
     states: { draft: true, opened: true, merged: true, closed: true, ...over },
-    approvals: { approved: true, notApproved: true, ...approvals }
+    approvals: { approvedByMe: true, approvedByOthers: true, notApproved: true, ...approvals }
   })
   const off = { draft: false, opened: false, merged: false, closed: false }
 
@@ -409,7 +409,7 @@ describe('mrStateKey and mrVisible', () => {
     // Assert
     expect(DEFAULT_MR_FILTERS).toEqual({
       states: { draft: true, opened: true, merged: true, closed: false },
-      approvals: { approved: true, notApproved: true }
+      approvals: { approvedByMe: true, approvedByOthers: true, notApproved: true }
     })
   })
 
@@ -437,9 +437,32 @@ describe('mrStateKey and mrVisible', () => {
     expect(mrVisible(approved, all({ draft: false, opened: false, merged: false, closed: false }))).toBe(true)
   })
 
+  it('splits approved into approved by me and approved by others', () => {
+    // Arrange
+    const mine = { state: 'opened', draft: false, approverCount: 1, approvedByMe: true } as const
+    const others = { state: 'opened', draft: false, approverCount: 1, approvedByMe: false } as const
+    const both = { state: 'opened', draft: false, approverCount: 2, approvedByMe: true } as const
+    const nobody = { state: 'opened', draft: false, approverCount: 0, approvedByMe: false } as const
+    const onlyMe = all({}, { approvedByOthers: false, notApproved: false })
+    const onlyOthers = all({}, { approvedByMe: false, notApproved: false })
+
+    // Act and Assert
+    expect([mine, others, both, nobody].map((m) => mrVisible(m, onlyMe))).toEqual([true, false, true, false])
+    expect([mine, others, both, nobody].map((m) => mrVisible(m, onlyOthers))).toEqual([false, true, true, false])
+  })
+
+  it('does not call a change approved by others when only the viewer approved it', () => {
+    // Arrange
+    const onlyMine = { state: 'opened', draft: false, approverCount: 1, approvedByMe: true } as const
+
+    // Act and Assert
+    expect(mrVisible(onlyMine, all({}, { approvedByMe: false, notApproved: true }))).toBe(false)
+    expect(mrVisible(onlyMine, all({}, { approvedByMe: true, approvedByOthers: false, notApproved: false }))).toBe(true)
+  })
+
   it('counts one approver as approved', () => {
     // Arrange
-    const filters = all({}, { approved: false })
+    const filters = all({}, { approvedByMe: false, approvedByOthers: false })
 
     // Act
     const one = mrVisible({ state: 'opened', draft: false, approverCount: 1 }, filters)
@@ -457,8 +480,8 @@ describe('mrStateKey and mrVisible', () => {
       { state: 'closed', draft: false, approverCount: 2 },
       { state: 'merged', draft: false, approverCount: 1 }
     ] as const
-    const noStates: MrFilters = { states: off, approvals: { approved: true, notApproved: true } }
-    const noApprovals: MrFilters = { states: { ...off, closed: true }, approvals: { approved: false, notApproved: false } }
+    const noStates: MrFilters = { states: off, approvals: { approvedByMe: true, approvedByOthers: true, notApproved: true } }
+    const noApprovals: MrFilters = { states: { ...off, closed: true }, approvals: { approvedByMe: false, approvedByOthers: false, notApproved: false } }
 
     // Act
     const states = mrs.map((m) => mrVisible(m, noStates))
@@ -471,7 +494,7 @@ describe('mrStateKey and mrVisible', () => {
 
   it('still applies the approval group when the state group is empty', () => {
     // Arrange
-    const filters: MrFilters = { states: off, approvals: { approved: true, notApproved: false } }
+    const filters: MrFilters = { states: off, approvals: { approvedByMe: true, approvedByOthers: true, notApproved: false } }
 
     // Act
     const approved = mrVisible({ state: 'merged', draft: false, approverCount: 1 }, filters)
@@ -484,7 +507,7 @@ describe('mrStateKey and mrVisible', () => {
 
   it('shows everything when both groups are empty', () => {
     // Arrange
-    const filters: MrFilters = { states: off, approvals: { approved: false, notApproved: false } }
+    const filters: MrFilters = { states: off, approvals: { approvedByMe: false, approvedByOthers: false, notApproved: false } }
 
     // Act
     const shown = mrVisible({ state: 'closed', draft: true, approverCount: 0 }, filters)

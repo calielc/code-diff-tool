@@ -525,7 +525,8 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
           <div className="seg toggles" role="group" aria-label="Show change requests by approval">
             {(
               [
-                ['approved', 'Approved', approvals.approved, 'approved'],
+                ['approvedByMe', 'Approved by me', approvals.approvedByMe, 'approved by me'],
+                ['approvedByOthers', 'Approved by others', approvals.approvedByOthers, 'approved by others'],
                 ['notApproved', 'Not approved', approvals.notApproved, 'not approved']
               ] as const
             ).map(([k, label, count, word]) => (

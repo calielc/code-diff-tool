@@ -123,9 +123,22 @@ export function rowFromSnapshot(mr: { key: string; repo: string; defaultBranch: 
 
 /** A row is approved when at least one person approved it. An unknown list counts as nobody. */
 export function rowApproved(row: ChangeRow): boolean {
-  const approvedBy = row.snapshot ? row.snapshot.approvals.approvedBy : row.stub?.approvedBy
-  return (approvedBy?.length ?? 0) > 0
+  return rowApprovers(row).length > 0
 }
+
+const rowApprovers = (row: ChangeRow): string[] => (row.snapshot ? row.snapshot.approvals.approvedBy : row.stub?.approvedBy) ?? []
+
+/** True when the viewer is one of the approvers. A row with no known viewer is never approved by me. */
+export const rowApprovedByMe = (row: ChangeRow): boolean => row.viewer !== '' && rowApprovers(row).includes(row.viewer)
+
+/** True when someone other than the viewer approved the row. */
+export const rowApprovedByOthers = (row: ChangeRow): boolean => rowApprovers(row).length - (rowApprovedByMe(row) ? 1 : 0) > 0
+
+/** What `mrVisible` needs to know about the approvals of a row. */
+export const rowApprovalFacts = (row: ChangeRow): { approverCount: number; approvedByMe: boolean } => ({
+  approverCount: rowApprovers(row).length,
+  approvedByMe: rowApprovedByMe(row)
+})
 
 export const rowStateKey = (row: ChangeRow): MrStateKey => mrStateKey(row)
 
@@ -135,10 +148,18 @@ export function stateCounts(rows: ChangeRow[]): Record<MrStateKey, number> {
   return counts
 }
 
-/** How many rows in an enabled state are approved and how many are not. The approval pills do not change these counts. */
-export function approvalCounts(rows: ChangeRow[], enabledStates: Record<MrStateKey, boolean>): { approved: number; notApproved: number } {
-  const counts = { approved: 0, notApproved: 0 }
-  for (const r of rows) if (enabledStates[rowStateKey(r)]) counts[rowApproved(r) ? 'approved' : 'notApproved']++
+/** How many rows in an enabled state are approved by me, approved by others and not approved. A row can count as both approved by me and approved by others. The approval pills do not change these counts. */
+export function approvalCounts(
+  rows: ChangeRow[],
+  enabledStates: Record<MrStateKey, boolean>
+): { approvedByMe: number; approvedByOthers: number; notApproved: number } {
+  const counts = { approvedByMe: 0, approvedByOthers: 0, notApproved: 0 }
+  for (const r of rows) {
+    if (!enabledStates[rowStateKey(r)]) continue
+    if (rowApprovedByMe(r)) counts.approvedByMe++
+    if (rowApprovedByOthers(r)) counts.approvedByOthers++
+    if (!rowApproved(r)) counts.notApproved++
+  }
   return counts
 }
 
@@ -193,7 +214,7 @@ export function groupRows(
       const result = compare(a, b)
       return result !== 0 ? result : Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || textOrder(a.id, b.id)
     })
-  const shown = rows.filter((r) => mrVisible({ state: r.state, draft: r.draft, approverCount: rowApproved(r) ? 1 : 0 }, filters))
+  const shown = rows.filter((r) => mrVisible({ state: r.state, draft: r.draft, ...rowApprovalFacts(r) }, filters))
   if (mode === 'none') return [{ key: null, label: null, state: null, rows: order(shown) }]
   if (mode === 'state')
     return STATE_ORDER.map((state) => ({

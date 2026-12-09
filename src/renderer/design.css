@@ -518,6 +518,10 @@ table.diff td.ln {
   white-space: nowrap;
   user-select: none;
 }
+/* The +/- marker is not code, so a copy of the diff leaves it out. */
+table.diff td.sign {
+  user-select: none;
+}
 table.diff tr.hunk td {
   padding: 3px 14px;
   font: 11.5px var(--mono);

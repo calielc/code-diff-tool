@@ -92,6 +92,21 @@ test('a folder or a change request in the tree shows all its files in one scroll
   await expect(sections).toHaveCount(0)
   await expect(page.getByTestId('file-docs/c.txt')).toHaveClass(/current/)
 
+  // Space marks the focused file as viewed, and takes the mark away when it is on already.
+  await page.keyboard.press(' ')
+  await expect(page.getByTestId('file-docs/c.txt')).not.toHaveClass(/viewed/)
+  await page.keyboard.press(' ')
+  await expect(page.getByTestId('file-docs/c.txt')).toHaveClass(/viewed/)
+
+  // On a folder, Space marks every file below it, and a second Space takes all the marks away.
+  await page.locator('.trow.folder', { hasText: 'src' }).click()
+  await page.keyboard.press(' ')
+  await expect(page.getByTestId('file-src/a.txt')).toHaveClass(/viewed/)
+  await expect(page.getByTestId('file-src/b.txt')).toHaveClass(/viewed/)
+  await page.keyboard.press(' ')
+  await expect(page.getByTestId('file-src/a.txt')).not.toHaveClass(/viewed/)
+  await expect(page.getByTestId('file-src/b.txt')).not.toHaveClass(/viewed/)
+
   // A file shows alone again.
   await page.getByTestId('file-docs/c.txt').click()
   await expect(sections).toHaveCount(0)

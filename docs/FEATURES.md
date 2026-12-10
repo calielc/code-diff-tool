@@ -112,6 +112,7 @@ The file panel at the left starts with one line: the box that searches the file 
 The tree groups the files by repository, change and folder. A box on each row marks the file or the whole folder as viewed. In the Stacked view, a mark on a file also marks the same path in every change of that part, so the Linear view shows it under each change. Taking the mark away in either view clears it in the other: a stacked file shows as viewed only while none of its changes lost its mark. A mark on one change in Linear stays on that change. The bar at the foot of the panel, under the tree, shows how many files you viewed. A row shows the status of the file (A, M, D or R), its counts of added and removed lines, and its open threads. In the Stacked view a row also shows a layers badge in the accent colour with the number of change requests of the part that change the file. A hover lists them, each with its number and title. The header of the open file has the same badge, on the second line. The badge and the change requests of the stack form one group: the layers icon and the count open it, and each change request is a small chip inside it (`!11`, `!12`). The Linear view has none, because a file there belongs to one change. A field filters the files by name. A click or an arrow key on a row picks it. A file shows alone. A folder, a repo or a change request shows all the files below it, one after the other, as cards with a sticky header and a gap between them, and a change request shows its Threads first. The row you picked keeps the selection while you scroll, and the file at the top of the panel gets a soft mark in the tree. The `v` key marks that file as viewed and goes to the next one. A viewed mark on a file at HEAD belongs to the diff you saw: when new commits change the file, the mark goes away, and the commits you had seen stay viewed one by one.
 
 - The arrow keys move through the rows. Up and Down open the file that the focus reaches. Left folds a folder or moves to the parent. Right unfolds a folder or moves to its first child. `*` unfolds everything below the row.
+- Space marks the focused file as viewed, or every file below the focused folder, repository or change request. When all of those files are viewed already, Space takes the marks away. The focus stays where it is.
 - `n` and `p` open the next and the prior file in the order of the tree. `v` marks the open file as viewed and goes to the next file. Shift+V takes the mark away.
 
 ### 6.3 The file panel
@@ -229,7 +230,7 @@ The Theme menu lists System, Tokyo Night, Dracula, Nord, Gruvbox Dark, Solarized
 ## 12. Keys
 
 - `1` to `6`: pick an item of the rail (the tabs and the flavors of Diff, from the top, with no key for Diff itself). Ctrl+Tab and Ctrl+Shift+Tab: the next and the prior tab.
-- Arrow keys, `*`: walk the file tree.
+- Arrow keys, `*`: walk the file tree. Space: mark the focused row as viewed.
 - `n` and `p`: the next and the prior file. `v` and Shift+V: mark and unmark.
 - `c`: the next comment.
 - Ctrl+F (Cmd+F on macOS): find text in the open file of the Diff tab.

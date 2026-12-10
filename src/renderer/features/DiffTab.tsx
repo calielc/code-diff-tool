@@ -681,6 +681,10 @@ export function DiffTab(props: {
       } else if (e.key === '*' && here) {
         // everything below the focused node opens
         setOpen(foldersBelow(here.node), true)
+      } else if (e.key === ' ' && here && !t?.closest('button, a, [role="button"]')) {
+        // Space marks the focused file, or every file below the focused folder, as viewed. It takes the marks away when all of them are viewed already.
+        const entries = filesOf(here.node)
+        if (entries.length > 0) toggleViewed(entries, !entries.every((x) => viewed.has(x.id)))
       } else handled = false
       if (handled) e.preventDefault()
     }

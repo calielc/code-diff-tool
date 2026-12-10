@@ -4,6 +4,7 @@ import type { ToolStatus } from '@shared/types'
 import { api } from './api'
 import { applyTheme } from './theme'
 import { loadPrefs } from './prefs'
+import { loadViewedCommits } from './viewed-store'
 import { nav } from './nav'
 import { DevReader } from './features/DevReader'
 import { Home } from './features/Home'
@@ -18,7 +19,7 @@ export function App(): React.JSX.Element {
   const [dev, setDev] = useState(false)
   // The saved view settings are read before any screen opens, so that every screen starts from its saved state.
   const [prefsReady, setPrefsReady] = useState(false)
-  useEffect(() => void loadPrefs().then(() => setPrefsReady(true)), [])
+  useEffect(() => void Promise.all([loadPrefs(), loadViewedCommits()]).then(() => setPrefsReady(true)), [])
 
   useEffect(() => api.events.onOpenDev(() => setDev(true)), [])
   // The Back and Forward buttons of the mouse walk through the places, as in a browser. A dialog that is open keeps them.

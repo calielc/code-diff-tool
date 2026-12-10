@@ -105,6 +105,10 @@ const api: CodeDiffApi = {
     get: () => ipcRenderer.invoke(CH.prefsGet),
     set: (scope, key, value) => ipcRenderer.invoke(CH.prefsSet, { scope, key, value })
   },
+  viewed: {
+    get: () => ipcRenderer.invoke(CH.viewedGet),
+    change: (add, remove) => ipcRenderer.invoke(CH.viewedChange, { add, remove })
+  },
   theme: {
     get: () => ipcRenderer.invoke(CH.themeGet),
     choose: (id) => ipcRenderer.invoke(CH.themeChoose, id),
@@ -116,7 +120,8 @@ const api: CodeDiffApi = {
   },
   commits: {
     list: (a) => ipcRenderer.invoke(CH.commitsList, a),
-    file: (a) => ipcRenderer.invoke(CH.commitsFile, a)
+    file: (a) => ipcRenderer.invoke(CH.commitsFile, a),
+    byFile: (a) => ipcRenderer.invoke(CH.commitsByFile, a)
   },
   launch: {
     take: () => ipcRenderer.invoke(CH.launchTake),

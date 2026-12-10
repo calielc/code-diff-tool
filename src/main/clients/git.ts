@@ -106,6 +106,22 @@ export async function commitList(cwd: string, base: string, head: string, paths:
     })
 }
 
+/** The commits after `base` up to `head`, oldest first, and for each path the commits that touch it, oldest first. A merge commit has no files here. */
+export async function commitFiles(cwd: string, base: string, head: string): Promise<{ order: string[]; files: Record<string, string[]> }> {
+  assertSha(base)
+  assertSha(head)
+  const r = await git(cwd, ['-c', 'core.quotepath=off', 'log', '--reverse', '--name-only', '--format=%x1e%H', `${base}..${head}`])
+  const order: string[] = []
+  const files: Record<string, string[]> = {}
+  for (const chunk of r.stdout.split('\x1e')) {
+    const [sha, ...names] = chunk.split('\n')
+    if (!SHA_RE.test(sha?.trim() ?? '')) continue
+    order.push(sha.trim())
+    for (const name of new Set(names.map((n) => n.trim()).filter(Boolean))) (files[name] ??= []).push(sha.trim())
+  }
+  return { order, files }
+}
+
 /** The first parent of a commit, or null for a root commit. */
 export async function parentOf(cwd: string, sha: string): Promise<string | null> {
   assertSha(sha)

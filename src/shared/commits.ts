@@ -7,3 +7,9 @@ export interface CommitInfo {
   date: string
   subject: string
 }
+
+/** The commits of a change, oldest first, and for each path the commits that touch it, oldest first. */
+export interface ChangeCommits {
+  order: string[]
+  files: Record<string, string[]>
+}

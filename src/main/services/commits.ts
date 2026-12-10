@@ -1,7 +1,7 @@
 import type { FileObject } from '@shared/diff'
-import type { CommitInfo } from '@shared/commits'
+import type { ChangeCommits, CommitInfo } from '@shared/commits'
 import type { Result } from '@shared/types'
-import { commitList, mergeBase, parentOf } from '../clients/git'
+import { commitFiles, commitList, mergeBase, parentOf } from '../clients/git'
 import { buildFiles } from '../diff/mr-files'
 import { sessionOf } from './session'
 
@@ -28,6 +28,17 @@ export async function commitsOfFile(slug: string, mrKey: string, path: string, o
   try {
     const rows = await commitList(range.value.dir, range.value.base, upTo ?? range.value.head, [...new Set([path, oldPath])])
     return { ok: true, value: rows.map((r) => ({ ...r, short: r.sha.slice(0, 7) })) }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+/** The commits of a change, and for each file the commits that touch it. One read of the history serves all the files. */
+export async function commitsByFile(slug: string, mrKey: string): Promise<Result<ChangeCommits>> {
+  const range = await rangeOf(slug, mrKey)
+  if (!range.ok) return range
+  try {
+    return { ok: true, value: await commitFiles(range.value.dir, range.value.base, range.value.head) }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }

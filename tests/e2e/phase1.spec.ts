@@ -84,6 +84,7 @@ test('the renderer has no require and no ipcRenderer (check 6)', async () => {
       'system',
       'theme',
       'threads',
+      'viewed',
       'watch'
     ]
   })

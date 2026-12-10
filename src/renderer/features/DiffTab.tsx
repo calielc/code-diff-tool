@@ -39,7 +39,8 @@ import { useFileHighlight } from '../highlight/useFileHighlight'
 import { useReview } from './review-context'
 import { SubmitDialog, reviewable } from './SubmitDialog'
 import { viewedId } from '@shared/sections'
-import { fingerprintOf, linkedViewedIds, stackedId, type LinkedPart } from '@shared/viewed-links'
+import { commitKey } from '@shared/viewed-commits'
+import { linkedViewedIds, stackedId, type LinkedPart } from '@shared/viewed-links'
 import { SectionsStatus, SectionsView } from './SectionsView'
 import { intraMapOf } from './intra-marks'
 import { LineChat } from './LineChat'
@@ -526,55 +527,19 @@ export function DiffTab(props: {
     setViewed((old) => new Set([...old, ...ids]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r.viewedRequest?.nonce])
-  // A viewed mark on the file at HEAD belongs to the diff the reviewer saw. When new commits change the file, the mark goes away, and the commits that the reviewer had seen stay viewed one by one.
+  // Marks are kept for each commit, so a file with a new commit is no longer viewed, and the commits that were seen stay viewed. The review context says when that happened.
   const [unmarked, setUnmarked] = useState<string | null>(null)
+  useEffect(() => {
+    if (!r.staleNote) return
+    setUnmarked(r.staleNote)
+    r.clearStaleNote()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r.staleNote])
   useEffect(() => {
     if (!unmarked) return
     const t = setTimeout(() => setUnmarked(null), 10_000)
     return () => clearTimeout(t)
   }, [unmarked])
-  const unmarking = useRef(new Set<string>())
-  useEffect(() => {
-    if (props.mode === 'summarised') return
-    const entries = new Map<string, Entry>()
-    for (const e of [...entriesOf(result, 'mr'), ...entriesOf(result, 'combined')]) entries.set(e.id, e)
-    const storeKey = `codediff:viewed-at:${r.slug}`
-    let known: Record<string, { fp: string; head: string }> = {}
-    try {
-      known = JSON.parse(localStorage.getItem(storeKey) ?? '{}') as typeof known
-    } catch {
-      /* storage can be blocked */
-    }
-    const next: typeof known = {}
-    const stale: { id: string; entry: Entry; head: string }[] = []
-    for (const id of viewed) {
-      const entry = entries.get(id)
-      if (!entry) {
-        if (known[id]) next[id] = known[id] // a commit mark, or a file that this build does not hold
-        continue
-      }
-      const now = { fp: fingerprintOf(entry.file), head: entry.chatSha }
-      if (!known[id] || known[id].fp === now.fp) next[id] = known[id] ?? now
-      else if (!unmarking.current.has(id)) stale.push({ id, entry, head: known[id].head })
-    }
-    save(storeKey, next)
-    if (stale.length === 0) return
-    stale.forEach((s) => unmarking.current.add(s.id))
-    void Promise.all(
-      stale.map(async (s) => {
-        if (!s.entry.mrKey || !s.head) return []
-        const seen = await api.commits.list({ slug: r.slug, mr: s.entry.mrKey, path: s.entry.file.path, oldPath: s.entry.file.oldPath, upTo: s.head })
-        return seen.ok ? seen.value.map((c) => `${s.id}@${c.sha}`) : []
-      })
-    ).then((kept) => {
-      stale.forEach((s) => unmarking.current.delete(s.id))
-      const gone = new Set(stale.map((s) => s.id))
-      setViewed((old) => new Set([...[...old].filter((id) => !gone.has(id)), ...kept.flat()]))
-      setUnmarked(
-        `${gone.size} ${gone.size === 1 ? 'file changed' : 'files changed'} after you viewed ${gone.size === 1 ? 'it' : 'them'}. The commits you had seen stay viewed.`
-      )
-    })
-  }, [result, viewed]) // eslint-disable-line react-hooks/exhaustive-deps
   const doneCount = shown.filter((e) => viewed.has(e.id)).length
   const draftCount = Object.keys(r.drafts).length
   const canReview = reviewable(result.mrs, r.viewer)
@@ -890,9 +855,9 @@ export function DiffTab(props: {
       else if (e.key === 'c') walk(1)
       else if (e.key === 'v' && current && commit) {
         // With a commit chosen, v marks that commit only, and stays on it
-        setViewed((o) => new Set(o).add(current.id + '@' + commit))
+        setViewed((o) => new Set(o).add(commitKey(current.file.path, commit)))
       } else if (e.key === 'V' && current && commit) {
-        setViewed((o) => new Set([...o].filter((k) => k !== current.id + '@' + commit)))
+        setViewed((o) => new Set([...o].filter((k) => k !== commitKey(current.file.path, commit))))
       } else if (e.key === 'v' && current) {
         // v marks the open file as viewed and goes to the next file. Shift+V takes the mark away and stays on the file.
         const i = orderedFiles.findIndex((x) => x.entry.id === current.id)
@@ -1373,13 +1338,13 @@ function FileBody(props: {
   /** The text of a line, with its syntax colours and the changed characters of a modified line marked. */
   const codeOf = (l: LineObj): React.ReactNode => <Code text={l.x} tokens={hl.line(l)} segs={intraMap.get(l)} />
   // A commit is viewed by its own mark, or because HEAD is: marking HEAD flags every commit before it
-  const commitKey = (sha: string): string => entry.id + '@' + sha
-  const commitViewed = (sha: string): boolean => props.viewed || r.viewed.has(commitKey(sha))
+  const commitMark = (sha: string): string => commitKey(entry.file.path, sha)
+  const commitViewed = (sha: string): boolean => props.viewed || r.viewed.has(commitMark(sha))
   const toggleCommitViewed = (sha: string, on: boolean): void =>
     r.setViewed((v) => {
       const n = new Set(v)
-      if (on) n.add(commitKey(sha))
-      else n.delete(commitKey(sha))
+      if (on) n.add(commitMark(sha))
+      else n.delete(commitMark(sha))
       return n
     })
   const [formAt, setFormAt] = useState<string | null>(null)

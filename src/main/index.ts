@@ -13,6 +13,7 @@ import { registerCommitHandlers } from './ipc/commits'
 import { currentTheme, registerThemeHandlers, setTheme } from './ipc/theme'
 import { prefetchMine } from './services/mine-prefetch'
 import { registerPrefsHandlers } from './ipc/prefs'
+import { registerViewedHandlers } from './ipc/viewed'
 import { registerChangesHandlers } from './ipc/changes'
 import { registerLaunchHandlers, receiveLaunch } from './ipc/launch'
 import { parseLaunchRequest, PROTOCOL } from '@shared/launch'
@@ -123,6 +124,7 @@ if (!app.requestSingleInstanceLock()) {
     const showMenu = async (): Promise<void> => buildMenu(liveMain, await currentTheme(), (id) => void setTheme(id).then(showMenu))
     registerThemeHandlers(() => void showMenu())
     registerPrefsHandlers()
+    registerViewedHandlers()
     void showMenu()
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) main = createWindow()

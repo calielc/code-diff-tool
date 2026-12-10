@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { CH } from '@shared/channels'
 import { SLUG_RE } from '@shared/review'
-import { commitsOfFile, fileAtCommit } from '../services/commits'
+import { commitsByFile, commitsOfFile, fileAtCommit } from '../services/commits'
 import { handle } from './guard'
 
 const base = { slug: z.string().regex(SLUG_RE), mr: z.string().max(500), path: z.string().max(2000), oldPath: z.string().max(2000) }
@@ -18,5 +18,6 @@ export function registerCommitHandlers(): void {
     }),
     (a) => commitsOfFile(a.slug, a.mr, a.path, a.oldPath, a.upTo)
   )
+  handle(CH.commitsByFile, z.object({ slug: base.slug, mr: base.mr }), (a) => commitsByFile(a.slug, a.mr))
   handle(CH.commitsFile, z.object({ ...base, sha: z.string().regex(/^[0-9a-f]{40}$/) }), (a) => fileAtCommit(a.slug, a.mr, a.sha, a.path, a.oldPath))
 }

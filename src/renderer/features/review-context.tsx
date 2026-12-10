@@ -2,10 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { PendingComment, ThreadsAnswer } from '@shared/comments'
 import type { Person } from '@shared/provider'
 import type { BuildResult, BuiltMr } from '@shared/review'
-import { acceptSection, unacceptSection, type Accepted, type SectionsDocument, type SectionsState } from '@shared/sections'
+import type { ChangeCommits } from '@shared/commits'
+import { acceptSection, unacceptSection, viewedId, type Accepted, type SectionsDocument, type SectionsState } from '@shared/sections'
+import { fingerprintOf } from '@shared/viewed-links'
+import { applyViewedChange, deriveViewed, isCommitMark, migrateLegacy, upgradeCommitMarks, type FileCommits } from '@shared/viewed-commits'
 import type { AiStateView } from '@shared/ai'
 import type { WatchEvent } from '@shared/watch'
 import { api } from '../api'
+import { savedCommitMarks, saveCommitMarks } from '../viewed-store'
 import type { RowAction } from './ChangesTable'
 
 /** What every part of the review screen reads and changes: the live data, the drafts and the toast. */
@@ -42,9 +46,16 @@ export interface ReviewCtx {
   sections: SectionsState
   /** The AI review and the acceptance criteria check. Null until the first answer. */
   ai: AiStateView | null
-  /** The files marked as viewed, by entry id. Kept on this machine for each review. */
+  /**
+   * The files marked as viewed, by entry id, and the commit marks (`commit:<path>@<sha>`).
+   * The app stores a mark for each commit only, and the marks of every review are in one central file. A file is in this set when every commit that changed it is viewed,
+   * and marking a file marks all its commits.
+   */
   viewed: Set<string>
   setViewed: React.Dispatch<React.SetStateAction<Set<string>>>
+  /** A note for the reviewer when files changed after they were viewed, with the commits that stay viewed. Null when there is none. */
+  staleNote: string | null
+  clearStaleNote(): void
   /** The sections that the reviewer accepted. Accepting and un-accepting change the viewed marks of the files of the section, by the rules in the shared module. */
   accepted: Accepted
   setSectionAccepted(doc: SectionsDocument, id: string, on: boolean): void
@@ -80,20 +91,109 @@ export function ReviewProvider(props: { slug: string; result: BuildResult; onRel
     return api.sections.onState((m) => m.slug === slug && setSections(m.state))
   }, [slug, props.result])
 
-  const [viewed, setViewed] = useState<Set<string>>(() => {
+  // The marks: one mark for each viewed commit of a file, which come from the central file and belong to no review, and the marks of whole files of this review
+  // (a file with no commits, a stacked file). A mark on a whole file, or a commit mark that names a change, comes from an older version and is turned into commit marks below.
+  const [marks, setMarks] = useState<Set<string>>(() => {
+    let own: string[] = []
     try {
-      return new Set(JSON.parse(localStorage.getItem(`codediff:viewed:${slug}`) ?? '[]') as string[])
+      own = JSON.parse(localStorage.getItem(`codediff:viewed:${slug}`) ?? '[]') as string[]
     } catch {
-      return new Set()
+      /* storage can be blocked */
     }
+    return upgradeCommitMarks([...own, ...savedCommitMarks()])
   })
+  const marksRef = useRef(marks)
+  marksRef.current = marks
   useEffect(() => {
+    const all = [...marks]
+    saveCommitMarks(new Set(all.filter(isCommitMark)))
     try {
-      localStorage.setItem(`codediff:viewed:${slug}`, JSON.stringify([...viewed]))
+      localStorage.setItem(`codediff:viewed:${slug}`, JSON.stringify(all.filter((k) => !isCommitMark(k))))
     } catch {
       /* storage can be blocked: the marks then last until the window closes */
     }
-  }, [slug, viewed])
+  }, [slug, marks])
+  // The commits of each change, from one read of its history, and the files that each commit touches.
+  const [changeCommits, setChangeCommits] = useState<Record<string, ChangeCommits>>({})
+  const [commitsLoaded, setCommitsLoaded] = useState(false)
+  const headsKey = data.mrs.map((m) => `${m.key}@${m.snapshot.info.diffRefs.head}`).join(',')
+  useEffect(() => {
+    let alive = true
+    const remote = data.mrs.filter((m) => m.snapshot.info.ref.provider !== 'local')
+    void Promise.all(
+      remote.map(async (m) => {
+        const answer = await api.commits.byFile({ slug, mr: m.key })
+        return [m.key, answer.ok ? answer.value : null] as const
+      })
+    ).then((list) => {
+      if (!alive) return
+      setChangeCommits(Object.fromEntries(list.filter((x): x is readonly [string, ChangeCommits] => x[1] !== null)))
+      setCommitsLoaded(true)
+    })
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug, headsKey])
+  const fileCommits = useMemo(() => {
+    const out = new Map<string, FileCommits>()
+    for (const m of data.mrs) {
+      const cc = changeCommits[m.key]
+      if (!cc) continue
+      const at = new Map(cc.order.map((sha, i) => [sha, i]))
+      for (const file of m.files) {
+        const shas = [...new Set([...(cc.files[file.path] ?? []), ...(cc.files[file.oldPath] ?? [])])].sort((x, y) => (at.get(x) ?? 0) - (at.get(y) ?? 0))
+        out.set(viewedId(m.key, file.path), { path: file.path, shas, order: cc.order, fp: fingerprintOf(file) })
+      }
+    }
+    return out
+  }, [data.mrs, changeCommits])
+  const filesRef = useRef(fileCommits)
+  filesRef.current = fileCommits
+  const viewed = useMemo(() => deriveViewed(marks, fileCommits), [marks, fileCommits])
+  const setViewed = useCallback<React.Dispatch<React.SetStateAction<Set<string>>>>((update) => {
+    setMarks((prev) => {
+      const before = deriveViewed(prev, filesRef.current)
+      const after = typeof update === 'function' ? update(before) : update
+      return applyViewedChange(prev, before, after, filesRef.current)
+    })
+  }, [])
+  const [staleNote, setStaleNote] = useState<string | null>(null)
+  const [viewedReady, setViewedReady] = useState(false)
+  // Once the commits are known: turn the marks of an older version into commit marks, and say which files changed since they were viewed.
+  useEffect(() => {
+    if (!commitsLoaded || viewedReady) return
+    const read = <T,>(key: string, fallback: T): T => {
+      try {
+        return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback
+      } catch {
+        return fallback
+      }
+    }
+    const migrated = migrateLegacy(marksRef.current, filesRef.current, read(`codediff:viewed-at:${slug}`, {}))
+    if (migrated.changed) setMarks(migrated.marks)
+    try {
+      localStorage.removeItem(`codediff:viewed-at:${slug}`)
+    } catch {
+      /* storage can be blocked */
+    }
+    const now = deriveViewed(migrated.marks, filesRef.current)
+    const dropped = read<string[]>(`codediff:viewed-files:${slug}`, []).filter((id) => (filesRef.current.get(id)?.shas.length ?? 0) > 0 && !now.has(id))
+    const n = migrated.stale + dropped.length
+    if (n > 0)
+      setStaleNote(`${n} ${n === 1 ? 'file changed' : 'files changed'} after you viewed ${n === 1 ? 'it' : 'them'}. The commits you had seen stay viewed.`)
+    setViewedReady(true)
+  }, [commitsLoaded, viewedReady, slug])
+  // The files that were fully viewed at the end, so the next start can tell which of them got new commits.
+  useEffect(() => {
+    if (!viewedReady) return
+    try {
+      const done = [...viewed].filter((id) => (fileCommits.get(id)?.shas.length ?? 0) > 0)
+      localStorage.setItem(`codediff:viewed-files:${slug}`, JSON.stringify(done))
+    } catch {
+      /* storage can be blocked */
+    }
+  }, [slug, viewed, fileCommits, viewedReady])
   // The sections that the reviewer accepted, each with the files it had then. Kept on this machine for each review, as the viewed marks are.
   const [accepted, setAccepted] = useState<Accepted>(() => {
     try {
@@ -111,19 +211,22 @@ export function ReviewProvider(props: { slug: string; result: BuildResult; onRel
       /* storage can be blocked */
     }
   }, [slug, accepted])
-  const setSectionAccepted = useCallback((doc: SectionsDocument, id: string, on: boolean) => {
-    if (on) {
-      const r = acceptSection(doc, acceptedRef.current, id)
-      acceptedRef.current = r.accepted
-      setAccepted(r.accepted)
-      setViewed((v) => new Set([...v, ...r.mark]))
-    } else {
-      const r = unacceptSection(doc, acceptedRef.current, id)
-      acceptedRef.current = r.accepted
-      setAccepted(r.accepted)
-      setViewed((v) => new Set([...v].filter((k) => !r.unmark.includes(k))))
-    }
-  }, [])
+  const setSectionAccepted = useCallback(
+    (doc: SectionsDocument, id: string, on: boolean) => {
+      if (on) {
+        const r = acceptSection(doc, acceptedRef.current, id)
+        acceptedRef.current = r.accepted
+        setAccepted(r.accepted)
+        setViewed((v) => new Set([...v, ...r.mark]))
+      } else {
+        const r = unacceptSection(doc, acceptedRef.current, id)
+        acceptedRef.current = r.accepted
+        setAccepted(r.accepted)
+        setViewed((v) => new Set([...v].filter((k) => !r.unmark.includes(k))))
+      }
+    },
+    [setViewed]
+  )
   const [ai, setAi] = useState<AiStateView | null>(null)
   const announced = useRef<string | null>(null)
   useEffect(() => {
@@ -306,7 +409,9 @@ export function ReviewProvider(props: { slug: string; result: BuildResult; onRel
     setSectionAccepted,
     ai,
     viewed,
-    setViewed
+    setViewed,
+    staleNote,
+    clearStaleNote: () => setStaleNote(null)
   }
 
   return (

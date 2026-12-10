@@ -4,7 +4,7 @@ import type { ChatEvent, ChatRequest } from './chat'
 import type { SectionsState } from './sections'
 import type { LaunchRequest } from './launch'
 import type { MineResult, MineScope } from './my-changes'
-import type { CommitInfo } from './commits'
+import type { ChangeCommits, CommitInfo } from './commits'
 import type { LocalRepoInfo } from './local'
 import type { FileObject } from './diff'
 import type { AiStateView } from './ai'
@@ -192,6 +192,12 @@ export interface CodeDiffApi {
     /** Saves one setting of a scope. */
     set(scope: string, key: string, value: unknown): Promise<void>
   }
+  viewed: {
+    /** The keys of every viewed commit, for all reviews, from the central file. Read once when the window opens. */
+    get(): Promise<string[]>
+    /** Adds and removes commit marks in the central file. */
+    change(add: string[], remove: string[]): Promise<void>
+  }
   theme: {
     /** The saved theme id, or `system`. */
     get(): Promise<string>
@@ -205,6 +211,8 @@ export interface CodeDiffApi {
     list(a: { slug: string; mr: string; path: string; oldPath: string; upTo?: string }): Promise<Result<CommitInfo[]>>
     /** The file as one commit of the change changed it. */
     file(a: { slug: string; mr: string; path: string; oldPath: string; sha: string }): Promise<Result<FileObject>>
+    /** The commits of a change, and for each file the commits that touch it, from one read of the history. */
+    byFile(a: { slug: string; mr: string }): Promise<Result<ChangeCommits>>
   }
   launch: {
     /** The request from outside the app that is waiting, if any. Taking it clears it. */

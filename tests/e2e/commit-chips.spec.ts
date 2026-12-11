@@ -129,12 +129,13 @@ test('the viewed commits are kept in one central file, so a file viewed in one r
   await page.waitForTimeout(500)
   await app.close()
 
-  // The central file holds a mark for each commit, with the path and the commit and nothing about a review.
-  const saved = JSON.parse(readFileSync(join(ud, 'viewed-commits.json'), 'utf8')) as { commits: string[] }
+  // The central file has a header and one row for each file in a commit: the commit, a comma and the path. It names no review.
+  const rows = readFileSync(join(ud, 'viewed-commits.csv'), 'utf8').trim().split('\n')
+  expect(rows[0]).toBe('sha,path')
   const full = execFileSync('git', ['log', '--format=%H', '-3'], { cwd: join(root, 'backend', 'svc'), encoding: 'utf8' })
     .trim()
     .split('\n')
-  expect(saved.commits.sort()).toEqual(full.map((sha) => `commit:a.txt@${sha}`).sort())
+  expect(rows.slice(1).sort()).toEqual(full.map((sha) => `${sha},a.txt`).sort())
 
   // A second review that holds the same change shows the file as viewed, with every commit viewed.
   const second = join(root, '.code-diff', 'reviews', 'R-2')

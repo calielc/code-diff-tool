@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -9,8 +10,14 @@ export const MAX_BLOB_BYTES = 50 * 1024 * 1024
 
 const SHA_RE = /^[0-9a-f]{40}$/
 
+/** The text for a folder that is not there any more, for example a worktree that was removed or moved. */
+export const missingFolderMessage = (dir: string): string =>
+  `The folder ${dir} does not exist any more. If it was a worktree that was removed or moved, use Edit review to take this change out, and add the branch again from the repo.`
+
 /** Run git in a repo folder. Output is trimmed text. A non-zero exit is an error unless `allowFail`. */
 async function git(cwd: string, args: string[], allowFail = false, env?: Record<string, string>): Promise<{ code: number; stdout: string }> {
+  // A folder that is gone makes the launch fail with ENOENT, which reads as a missing git. Name the folder instead.
+  if (!existsSync(cwd)) throw new GitError(missingFolderMessage(cwd))
   const r = await run('git', args, { cwd, env })
   if (r.canceled) throw new GitError('Canceled.')
   if (r.timedOut) throw new GitError(timeoutMessage(`git ${args.join(' ')}`, DEFAULT_TIMEOUT_MS))

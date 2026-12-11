@@ -71,6 +71,14 @@ describe('readLocalSnapshot', () => {
     await expect(readLocalSnapshot({ provider: 'local', host: 'local', project: dir, iid: 1, branch: 'nope' })).rejects.toThrow("no branch named 'nope'")
     await expect(readLocalSnapshot({ provider: 'local', host: 'local', project: dir, iid: 1, base: 'nope' })).rejects.toThrow("no branch named 'nope'")
   })
+
+  it('names the folder when it is gone, and does not say that git could not start', async () => {
+    const gone = join(dir, 'removed worktree')
+    const error = await readLocalSnapshot({ provider: 'local', host: 'local', project: gone, iid: 1 }).catch((e: Error) => e)
+    expect((error as Error).message).toContain(gone)
+    expect((error as Error).message).toContain('does not exist any more')
+    expect((error as Error).message).not.toContain('could not start')
+  })
 })
 
 describe('the repo picker', () => {

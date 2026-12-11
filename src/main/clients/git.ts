@@ -122,6 +122,26 @@ export async function commitFiles(cwd: string, base: string, head: string): Prom
   return { order, files }
 }
 
+/** The hash that git gives to a deleted file in `blobsChanged`. */
+export const NO_BLOB = '0'.repeat(40)
+
+/** For each file that a commit changes, the hash of the file as that commit has it, or `NO_BLOB` when the commit deletes it. */
+export async function blobsChanged(cwd: string, sha: string): Promise<Record<string, string>> {
+  assertSha(sha)
+  const parent = await parentOf(cwd, sha)
+  if (!parent) return {}
+  const r = await run('git', ['-c', 'core.quotepath=off', 'diff-tree', '-r', '-z', '--no-renames', parent, sha], { cwd })
+  if (r.code !== 0) throw new GitError(`git diff-tree failed: ${errorText(r)}`)
+  const parts = r.stdout.split('\0')
+  const out: Record<string, string> = {}
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const fields = parts[i].split(' ')
+    const blob = fields[3]
+    if (blob && /^[0-9a-f]{40,64}$/.test(blob) && parts[i + 1]) out[parts[i + 1]] = /^0+$/.test(blob) ? NO_BLOB : blob
+  }
+  return out
+}
+
 /** The first parent of a commit, or null for a root commit. */
 export async function parentOf(cwd: string, sha: string): Promise<string | null> {
   assertSha(sha)

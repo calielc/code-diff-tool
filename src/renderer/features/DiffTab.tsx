@@ -262,7 +262,7 @@ export function DiffTab(props: {
   useNavField('file', selected, selectFile)
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const [showGenerated, setShowGenerated] = useState<Set<string>>(new Set())
-  const { viewed, setViewed } = r
+  const { viewed, setViewed, markSha } = r
   const [noiseOpen, setNoiseOpen] = useState(false)
   const [layout, setLayout] = usePref<LayoutName>(GLOBAL, 'layout', (v) => parseChoice(v, ['inline', 'side', 'full'], 'inline'))
   // How many unchanged lines show around a change in Inline and Split. The choice is the same for every review.
@@ -855,9 +855,9 @@ export function DiffTab(props: {
       else if (e.key === 'c') walk(1)
       else if (e.key === 'v' && current && commit) {
         // With a commit chosen, v marks that commit only, and stays on it
-        setViewed((o) => new Set(o).add(commitKey(current.file.path, commit)))
+        setViewed((o) => new Set(o).add(commitKey(current.file.path, markSha(current.mrKey ?? '', current.file.path, commit))))
       } else if (e.key === 'V' && current && commit) {
-        setViewed((o) => new Set([...o].filter((k) => k !== commitKey(current.file.path, commit))))
+        setViewed((o) => new Set([...o].filter((k) => k !== commitKey(current.file.path, markSha(current.mrKey ?? '', current.file.path, commit)))))
       } else if (e.key === 'v' && current) {
         // v marks the open file as viewed and goes to the next file. Shift+V takes the mark away and stays on the file.
         const i = orderedFiles.findIndex((x) => x.entry.id === current.id)
@@ -1338,15 +1338,20 @@ function FileBody(props: {
   /** The text of a line, with its syntax colours and the changed characters of a modified line marked. */
   const codeOf = (l: LineObj): React.ReactNode => <Code text={l.x} tokens={hl.line(l)} segs={intraMap.get(l)} />
   // A commit is viewed by its own mark, or because HEAD is: marking HEAD flags every commit before it
-  const commitMark = (sha: string): string => commitKey(entry.file.path, sha)
-  const commitViewed = (sha: string): boolean => props.viewed || r.viewed.has(commitMark(sha))
-  const toggleCommitViewed = (sha: string, on: boolean): void =>
+  const commitMark = (c: CommitInfo): string => commitKey(entry.file.path, c.mark ?? c.sha)
+  const commitViewed = (c: CommitInfo): boolean => props.viewed || r.viewed.has(commitMark(c))
+  const toggleCommitViewed = (c: CommitInfo, on: boolean): void =>
     r.setViewed((v) => {
       const n = new Set(v)
-      if (on) n.add(commitMark(sha))
-      else n.delete(commitMark(sha))
+      if (on) n.add(commitMark(c))
+      else n.delete(commitMark(c))
       return n
     })
+  /** The name of a commit for the reader: the short hash, or "uncommitted" for the work that is not committed yet. */
+  const commitName = (sha: string): string => {
+    const c = commits.find((x) => x.sha === sha)
+    return c?.uncommitted ? 'uncommitted' : sha.slice(0, 7)
+  }
   const [formAt, setFormAt] = useState<string | null>(null)
   const [chatAt, setChatAt] = useState<string | null>(null) // one line chat is open at a time
 
@@ -1760,16 +1765,16 @@ function FileBody(props: {
                   key={c.sha}
                   className={`commitchip mono ${commit === c.sha ? 'on' : ''}`}
                   title={`${c.subject}\n${c.author}, ${relativeTime(c.date)} (${fullDateTime(c.date)})`}
-                  data-testid={`commit-${c.short}`}
+                  data-testid={c.uncommitted ? 'commit-uncommitted' : `commit-${c.short}`}
                 >
                   <input
                     type="checkbox"
-                    aria-label={`Commit ${c.short} viewed`}
-                    checked={commitViewed(c.sha)}
-                    onChange={(e) => toggleCommitViewed(c.sha, e.target.checked)}
+                    aria-label={c.uncommitted ? 'Uncommitted changes viewed' : `Commit ${c.short} viewed`}
+                    checked={commitViewed(c)}
+                    onChange={(e) => toggleCommitViewed(c, e.target.checked)}
                   />
                   <button className="chipbtn mono" onClick={() => setCommit(commit === c.sha ? null : c.sha)}>
-                    {c.short}
+                    {c.uncommitted ? 'uncommitted' : c.short}
                   </button>
                 </label>
               ))}
@@ -1789,7 +1794,9 @@ function FileBody(props: {
             </span>
           )}
           {!entry.mrKey && headLabel}
-          {commit && <span className="statechip commitonly">commit {commit.slice(0, 7)} only</span>}
+          {commit && (
+            <span className="statechip commitonly">{commitName(commit) === 'uncommitted' ? 'uncommitted work' : `commit ${commitName(commit)}`} only</span>
+          )}
           <SyntaxNotice notice={hl.notice} />
           <span className="grow" />
           {props.controls}
@@ -1799,7 +1806,7 @@ function FileBody(props: {
         <div className="banner warn commitbanner" data-testid="commit-banner">
           {atCommit?.sha === commit && atCommit.error
             ? atCommit.error
-            : `Only the change of commit ${commit.slice(0, 7)} to this file. Choose HEAD to comment: comments go on HEAD.`}
+            : `Only the change of ${commitName(commit) === 'uncommitted' ? 'the uncommitted work' : `commit ${commitName(commit)}`} to this file. Choose HEAD to comment: comments go on HEAD.`}
         </div>
       )}
       {!commit && (wholeFile.length > 0 || wholeFileDrafts.length > 0) && (

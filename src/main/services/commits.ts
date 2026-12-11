@@ -1,21 +1,25 @@
 import type { FileObject } from '@shared/diff'
 import type { ChangeCommits, CommitInfo } from '@shared/commits'
 import type { Result } from '@shared/types'
-import { commitFiles, commitList, mergeBase, parentOf } from '../clients/git'
+import { holdsUncommitted } from '@shared/local'
+import { blobsChanged, commitFiles, commitList, mergeBase, parentOf } from '../clients/git'
 import { buildFiles } from '../diff/mr-files'
 import { sessionOf } from './session'
 
 const SHA_RE = /^[0-9a-f]{40}$/
 
 /** The folder of the clone of a change, and the commits it adds: after the merge base, up to its head. */
-async function rangeOf(slug: string, mrKey: string): Promise<Result<{ dir: string; base: string; head: string }>> {
+async function rangeOf(slug: string, mrKey: string): Promise<Result<{ dir: string; base: string; head: string; uncommitted: boolean }>> {
   const s = sessionOf(slug)
   const mr = s?.result.mrs.find((m) => m.key === mrKey)
   const clone = s?.cloneOf.get(mrKey)
   if (!s || !mr || !clone) return { ok: false, error: 'This change has no local clone, so its commits cannot be read.' }
   const { base, head } = mr.snapshot.info.diffRefs
   try {
-    return { ok: true, value: { dir: clone.dir, base: (await mergeBase(clone.dir, base, head)) ?? base, head } }
+    return {
+      ok: true,
+      value: { dir: clone.dir, base: (await mergeBase(clone.dir, base, head)) ?? base, head, uncommitted: holdsUncommitted(mr.snapshot.info.sourceBranch) }
+    }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }
@@ -27,7 +31,15 @@ export async function commitsOfFile(slug: string, mrKey: string, path: string, o
   if (!range.ok) return range
   try {
     const rows = await commitList(range.value.dir, range.value.base, upTo ?? range.value.head, [...new Set([path, oldPath])])
-    return { ok: true, value: rows.map((r) => ({ ...r, short: r.sha.slice(0, 7) })) }
+    // The head of a local change with uncommitted work is a snapshot, not a commit. Its viewed mark is the hash of the file, so the mark ends when the file changes.
+    const blobs = range.value.uncommitted && rows.some((r) => r.sha === range.value.head) ? await blobsChanged(range.value.dir, range.value.head) : {}
+    return {
+      ok: true,
+      value: rows.map((r) => {
+        const snapshot = range.value.uncommitted && r.sha === range.value.head
+        return { ...r, short: r.sha.slice(0, 7), ...(snapshot ? { uncommitted: true, mark: blobs[path] ?? blobs[oldPath] ?? r.sha } : {}) }
+      })
+    }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }
@@ -38,7 +50,9 @@ export async function commitsByFile(slug: string, mrKey: string): Promise<Result
   const range = await rangeOf(slug, mrKey)
   if (!range.ok) return range
   try {
-    return { ok: true, value: await commitFiles(range.value.dir, range.value.base, range.value.head) }
+    const value: ChangeCommits = await commitFiles(range.value.dir, range.value.base, range.value.head)
+    if (range.value.uncommitted) value.uncommitted = { sha: range.value.head, blobs: await blobsChanged(range.value.dir, range.value.head) }
+    return { ok: true, value }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }

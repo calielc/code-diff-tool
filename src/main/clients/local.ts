@@ -1,4 +1,5 @@
 import type { ChangeInfo, ChangeRef, ChangeSnapshot } from '@shared/provider'
+import { UNCOMMITTED_LABEL } from '@shared/local'
 import { behindCount, commitFacts, currentBranch, defaultBranch, GitError, gitUserName, mergeBase, resolveCommit, snapshotWorktree } from './git'
 
 /** The base of a local change: the named branch, else the default branch of the repo, else main or master. */
@@ -23,7 +24,7 @@ export async function readLocalSnapshot(ref: ChangeRef): Promise<ChangeSnapshot>
   const baseTip = await resolveBase(dir, ref.base)
   const mergeBaseSha = (await mergeBase(dir, baseTip, head)) ?? baseTip
   const facts = await commitFacts(dir, committed)
-  const branch = `${ref.branch ?? here ?? committed.slice(0, 8)}${snapshot ? ' + uncommitted' : ''}`
+  const branch = `${ref.branch ?? here ?? committed.slice(0, 8)}${snapshot ? UNCOMMITTED_LABEL : ''}`
   const viewer = await gitUserName(dir)
   const info: ChangeInfo = {
     ref,

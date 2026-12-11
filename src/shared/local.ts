@@ -44,3 +44,9 @@ export function itemsOf(info: LocalRepoInfo): LocalItem[] {
 /** The lines for the ticked items, in the form that the review box reads: `<folder>#<base>..<branch>`. */
 export const localLines = (groups: LocalGroup[]): string[] =>
   groups.flatMap((g) => g.items.filter((i) => i.checked).map((i) => `${i.path}#${i.base ? `${i.base}..` : ''}${i.branch ?? ''}${i.uncommitted ? '?wip' : ''}`))
+
+/** The label that a local change carries in its branch name while it holds the uncommitted work of the folder. */
+export const UNCOMMITTED_LABEL = ' + uncommitted'
+
+/** True when the head of a local change is the snapshot of the working tree, and not a real commit. */
+export const holdsUncommitted = (sourceBranch: string): boolean => sourceBranch.endsWith(UNCOMMITTED_LABEL)

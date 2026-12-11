@@ -5,7 +5,7 @@ import { basename, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { localChangeLine, parseLocalChange } from '../src/shared/provider'
 import { parseUrlBox } from '../src/shared/review'
-import { repoFacts } from '../src/main/clients/git'
+import { blobsChanged, NO_BLOB, repoFacts } from '../src/main/clients/git'
 import { readLocalSnapshot } from '../src/main/clients/local'
 import { itemsOf, localLines } from '../src/shared/local'
 
@@ -175,5 +175,28 @@ describe('uncommitted work', () => {
   it('leaves the working tree out unless it is asked for', async () => {
     const snap = await readLocalSnapshot(ref())
     expect(snap.info.diffRefs.head).toBe(git('rev-parse', 'HEAD'))
+  })
+
+  it('gives the hash of each file that the uncommitted work changes, so a mark ends only when that file changes', async () => {
+    writeFileSync(join(dir, 'a.txt'), 'three\n')
+    writeFileSync(join(dir, 'new.txt'), 'brand new\n')
+    const first = (await readLocalSnapshot(ref({ uncommitted: true }))).info.diffRefs.head
+    const blobs = await blobsChanged(dir, first)
+    expect(Object.keys(blobs).sort()).toEqual(['a.txt', 'new.txt'])
+    expect(blobs['new.txt']).toBe(git('hash-object', 'new.txt'))
+
+    // A change to one file leaves the hash of the other file alone, and the snapshot commit is a new one.
+    writeFileSync(join(dir, 'new.txt'), 'brand new, again\n')
+    const second = (await readLocalSnapshot(ref({ uncommitted: true }))).info.diffRefs.head
+    const next = await blobsChanged(dir, second)
+    expect(second).not.toBe(first)
+    expect(next['a.txt']).toBe(blobs['a.txt'])
+    expect(next['new.txt']).not.toBe(blobs['new.txt'])
+  })
+
+  it('gives the empty hash for a file that the uncommitted work deletes', async () => {
+    rmSync(join(dir, 'a.txt'))
+    const head = (await readLocalSnapshot(ref({ uncommitted: true }))).info.diffRefs.head
+    expect((await blobsChanged(dir, head))['a.txt']).toBe(NO_BLOB)
   })
 })

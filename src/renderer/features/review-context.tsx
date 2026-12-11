@@ -53,6 +53,8 @@ export interface ReviewCtx {
    */
   viewed: Set<string>
   setViewed: React.Dispatch<React.SetStateAction<Set<string>>>
+  /** The id that the viewed mark of a commit of a file uses. It is the commit, except for the uncommitted work of a local change, where it is the hash of the file. */
+  markSha(mrKey: string, path: string, sha: string): string
   /** A note for the reviewer when files changed after they were viewed, with the commits that stay viewed. Null when there is none. */
   staleNote: string | null
   clearStaleNote(): void
@@ -119,9 +121,8 @@ export function ReviewProvider(props: { slug: string; result: BuildResult; onRel
   const headsKey = data.mrs.map((m) => `${m.key}@${m.snapshot.info.diffRefs.head}`).join(',')
   useEffect(() => {
     let alive = true
-    const remote = data.mrs.filter((m) => m.snapshot.info.ref.provider !== 'local')
     void Promise.all(
-      remote.map(async (m) => {
+      data.mrs.map(async (m) => {
         const answer = await api.commits.byFile({ slug, mr: m.key })
         return [m.key, answer.ok ? answer.value : null] as const
       })
@@ -142,7 +143,10 @@ export function ReviewProvider(props: { slug: string; result: BuildResult; onRel
       if (!cc) continue
       const at = new Map(cc.order.map((sha, i) => [sha, i]))
       for (const file of m.files) {
-        const shas = [...new Set([...(cc.files[file.path] ?? []), ...(cc.files[file.oldPath] ?? [])])].sort((x, y) => (at.get(x) ?? 0) - (at.get(y) ?? 0))
+        const shas = [...new Set([...(cc.files[file.path] ?? []), ...(cc.files[file.oldPath] ?? [])])]
+          .sort((x, y) => (at.get(x) ?? 0) - (at.get(y) ?? 0))
+          // The uncommitted work is marked by the hash of the file, so the mark ends when the file changes again.
+          .map((sha) => (cc.uncommitted?.sha === sha ? (cc.uncommitted.blobs[file.path] ?? sha) : sha))
         out.set(viewedId(m.key, file.path), { path: file.path, shas, order: cc.order, fp: fingerprintOf(file) })
       }
     }
@@ -158,6 +162,13 @@ export function ReviewProvider(props: { slug: string; result: BuildResult; onRel
       return applyViewedChange(prev, before, after, filesRef.current)
     })
   }, [])
+  const markSha = useCallback(
+    (mrKey: string, path: string, sha: string): string => {
+      const u = changeCommits[mrKey]?.uncommitted
+      return u && u.sha === sha ? (u.blobs[path] ?? sha) : sha
+    },
+    [changeCommits]
+  )
   const [staleNote, setStaleNote] = useState<string | null>(null)
   const [viewedReady, setViewedReady] = useState(false)
   // Once the commits are known: turn the marks of an older version into commit marks, and say which files changed since they were viewed.
@@ -410,6 +421,7 @@ export function ReviewProvider(props: { slug: string; result: BuildResult; onRel
     ai,
     viewed,
     setViewed,
+    markSha,
     staleNote,
     clearStaleNote: () => setStaleNote(null)
   }

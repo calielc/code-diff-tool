@@ -223,7 +223,7 @@ Each issue lists its criteria. **Validate ACs** asks the AI tool to check each c
 
 ## 10. Prerequisites
 
-The first screen shows what the app needs. Later, the menu Settings > Prerequisites… opens it again. The home screen has no button for it. `git` and a workspace folder are required. At least one host needs a token. The screen explains how to make a token for GitLab, GitHub and Jira, and the access each one needs. The app checks a token before it saves it. The AI tool is optional, and the screen shows its state.
+The first screen shows what the app needs. Later, the menu Settings > Prerequisites… opens it again. The menu Settings > Show Settings Folder opens the data folder of the app in the file manager. It holds the view settings, the viewed commits, the saved choices and the avatars. The home screen has no button for it. `git` and a workspace folder are required. At least one host needs a token. The screen explains how to make a token for GitLab, GitHub and Jira, and the access each one needs. The app checks a token before it saves it. The AI tool is optional, and the screen shows its state.
 
 ## 11. Themes
 

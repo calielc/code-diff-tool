@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu } from 'electron'
+import { app, BrowserWindow, Menu, shell } from 'electron'
 import { CH } from '@shared/channels'
 import { SYSTEM_THEME, THEMES } from '@shared/themes'
 
@@ -20,7 +20,11 @@ export function buildMenu(getWindow: () => BrowserWindow | null, currentTheme: s
       },
       {
         label: 'Settings',
-        submenu: [{ label: 'Prerequisites…', click: () => getWindow()?.webContents.send(CH.menuOpenPrereq) }]
+        submenu: [
+          { label: 'Prerequisites…', click: () => getWindow()?.webContents.send(CH.menuOpenPrereq) },
+          // The folder with the settings, the viewed marks and the other files of the app. Reading `shell` at the click lets a test replace it.
+          { label: 'Show Settings Folder', click: () => void shell.openPath(app.getPath('userData')) }
+        ]
       },
       {
         label: 'Developer',

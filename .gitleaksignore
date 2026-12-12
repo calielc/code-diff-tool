@@ -1,2 +1,0 @@
-# One old test fixture with a mock Jira assignee name, in the history of a pushed commit.
-3bdd0153f38cb08d67fd431ec44429ae4e3c2527:tests/e2e/screenshots.spec.ts:owner-name:131

@@ -126,7 +126,15 @@ test('a request that names an existing review adds the new change and issue to i
   writeFileSync(spec, 'Spec for PROJ-6\n\nDo the thing.')
   // the ID matches the review, so the request merges into it: the title is replaced, and the lists are added
   startSecond(
-    ['--id=Old review', '--title=Merged title', `--remote-change=${MR13_URL}`, '--remote-change=' + MR_URL, '--issue=PROJ-5', '--issue=PROJ-1', `--spec=${spec}`],
+    [
+      '--id=Old review',
+      '--title=Merged title',
+      `--remote-change=${MR13_URL}`,
+      '--remote-change=' + MR_URL,
+      '--issue=PROJ-5',
+      '--issue=PROJ-1',
+      `--spec=${spec}`
+    ],
     env
   )
   await expect(page.getByRole('dialog', { name: 'Add to review' })).toBeVisible({ timeout: 30_000 })

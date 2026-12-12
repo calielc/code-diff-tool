@@ -33,7 +33,20 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check
+      # The coverage runs on one system only. A drop under the thresholds in `vitest.config.mts` fails the job.
       - run: npm test
+        if: runner.os != 'Linux'
+      - run: npm run test:coverage
+        if: runner.os == 'Linux'
+      - name: Show the coverage
+        if: runner.os == 'Linux' && !cancelled()
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/coverage-summary.ts >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux' && !cancelled()
+        with:
+          name: coverage
+          path: coverage
+          retention-days: 14
       - run: npm run build
 
   # The end-to-end tests are split in four parts. Each part runs on its own runner, so the run takes about a quarter of the time.

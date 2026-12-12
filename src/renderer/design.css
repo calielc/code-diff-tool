@@ -2740,3 +2740,101 @@ tr.minegroup.subgroup td {
 .ctxmenu button.on::after {
   content: '✓';
 }
+
+/* ---- the expanded diff: the diff fills the window, and the header, the tabs and the file tree wait behind the edges until the pointer comes ---- */
+/* In the normal view the wrapper of the header and the banners takes no box. */
+.reviewtop {
+  display: contents;
+}
+/* The header and the banners keep their size, as they did when they were direct children of the page. */
+.page.wide > .reviewtop > * {
+  flex: none;
+}
+.page.wide.expanded {
+  padding: 8px;
+}
+.page.wide.expanded .reviewbody {
+  gap: 0;
+}
+/* Each part keeps a strip of 6 pixels at its edge, and the pointer on the strip brings the part in. It opens after a short wait and closes after a longer one, so a pointer that only crosses the edge does not make it flicker. */
+.page.wide.expanded .reviewtop,
+.page.wide.expanded .reviewbody > .tabs,
+.page.wide.expanded .filetree {
+  position: fixed;
+  background: var(--bg);
+  box-shadow: none;
+  transition:
+    transform 0.16s ease 0.25s,
+    box-shadow 0.16s ease 0.25s;
+}
+.page.wide.expanded .reviewtop {
+  display: block;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 8;
+  padding: 8px 16px 6px;
+  border-bottom: 2px solid var(--line);
+  transform: translateY(calc(-100% + 6px));
+}
+/* A banner that waits, such as new commits, colours the strip, so it is not missed. */
+.page.wide.expanded .reviewtop.alert {
+  border-bottom-color: var(--note-fg);
+}
+.page.wide.expanded .reviewtop .banner:last-child {
+  margin-bottom: 0;
+}
+.page.wide.expanded .reviewbody > .tabs {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 7;
+  width: 150px;
+  padding: 10px 10px 0 8px;
+  border-right: 2px solid var(--line);
+  transform: translateX(calc(-100% + 6px));
+}
+.page.wide.expanded .filetree {
+  top: 0;
+  bottom: 0;
+  left: 150px;
+  z-index: 7;
+  width: var(--tree-width, 320px);
+  max-height: none;
+  border-radius: 0;
+  border-width: 0 1px 0 0;
+  transform: translateX(calc(-100% - 150px));
+}
+.page.wide.expanded .reviewtop:is(:hover, :has(:focus-visible)) {
+  transform: none;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22);
+  transition-delay: 0.12s;
+}
+/* The tabs and the file tree show together, and stay while the pointer is on either of them, while the reader types in the file filter, while its popover is open, and while a key moves the focus in them. A click does not keep them. */
+.page.wide.expanded:has(
+    .reviewbody > .tabs:is(:hover, :has(:focus-visible)),
+    .filetree:hover,
+    .filetree :focus-visible,
+    .filetree input:focus,
+    .filetree .filefilters:not([hidden])
+  )
+  :is(.reviewbody > .tabs, .filetree) {
+  transform: none;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22);
+  transition-delay: 0.12s;
+}
+.page.wide.expanded .difflayout {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+}
+.page.wide.expanded .difflayout > .splitter {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page.wide.expanded .reviewtop,
+  .page.wide.expanded .reviewbody > .tabs,
+  .page.wide.expanded .filetree {
+    transition: none;
+  }
+}

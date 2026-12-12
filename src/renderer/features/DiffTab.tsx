@@ -240,6 +240,9 @@ export function DiffTab(props: {
   /** The flavor of the Diff tab, Linear or Stacked. The rail of the review picks it. */
   view?: 'mr' | 'combined'
   onView?: (v: 'mr' | 'combined') => void
+  /** The diff fills the window, and the header, the tabs and the file tree wait at the edges. The review screen owns the choice. */
+  expanded?: boolean
+  onToggleExpanded?: () => void
 }): React.JSX.Element {
   const r = useReview()
   const result = r.data
@@ -837,6 +840,18 @@ export function DiffTab(props: {
       box.removeEventListener('scroll', on)
     }
   }, [spanKey])
+  // The e key expands the diff and puts it back. It works in both views of the tab, and never while the reader types.
+  const toggleExpanded = props.onToggleExpanded
+  useEffect(() => {
+    if (!toggleExpanded) return
+    const on = (e: KeyboardEvent): void => {
+      const t = e.target as HTMLElement | null
+      if (e.key !== 'e' || e.ctrlKey || e.metaKey || e.altKey || t?.closest('input, textarea, select, [contenteditable]')) return
+      toggleExpanded()
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [toggleExpanded])
   /** Scroll to the next or the previous comment card in the open file. */
   const walk = useCallback((dir: 1 | -1) => {
     const box = document.querySelector('.rightscroll')
@@ -948,6 +963,38 @@ export function DiffTab(props: {
             </div>
           )}
         </span>
+      )}
+      {toggleExpanded && (
+        <button
+          className={props.expanded ? 'ctxbtn expandbtn on' : 'ctxbtn expandbtn'}
+          data-testid="expand-toggle"
+          aria-pressed={props.expanded === true}
+          title={
+            props.expanded
+              ? 'Show the header, the tabs and the file tree again (e)'
+              : 'Make the diff fill the window. The header, the tabs and the file tree wait at the edges until you point at them (e)'
+          }
+          onClick={toggleExpanded}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            {props.expanded ? (
+              <path d="M13 6.5H9.5V3M9.5 6.5L14 2M3 9.5h3.5V13M6.5 9.5L2 14" />
+            ) : (
+              <path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9" />
+            )}
+          </svg>
+          {props.expanded ? 'Restore' : 'Expand'}
+        </button>
       )}
     </div>
   )

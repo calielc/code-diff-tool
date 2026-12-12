@@ -288,7 +288,8 @@ test('The Changes level and the file filters stand in the file panel, Diff view 
 
   // The noise and layout buttons have short names
   await expect(page.getByRole('group', { name: 'Changes' }).getByRole('button')).toHaveText(['Code only', '+ Mechanical', 'All'])
-  await expect(page.getByRole('group', { name: 'Diff view' }).getByRole('button')).toHaveText(['Inline', 'Split', 'Final', /^3/])
+  // The Expand button stands in the same group, after the lines of context
+  await expect(page.getByRole('group', { name: 'Diff view' }).getByRole('button')).toHaveText(['Inline', 'Split', 'Final', /^3/, 'Expand'])
 
   // With no filter on there is no Clear button. A filter that hides the file shows it, and Clear brings the file back.
   await expect(page.getByTestId('clear-filters')).toHaveCount(0)

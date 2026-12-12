@@ -120,6 +120,9 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
   const [tab, setTab] = usePref(scope, 'tab', (v) => parseChoice(v, TAB_IDS, 'mrs'))
   // The chevron of Diff folds the three flavors under it. The choice is the same for every review.
   const [flavorsOpen, setFlavorsOpen] = usePref(GLOBAL, 'railFlavors', (v) => parseBool(v, true))
+  // Expanded, the diff fills the window. The header, the tabs and the file tree wait behind the edges until the pointer comes. It applies to the two views of the Diff tab only.
+  const [expanded, setExpanded] = usePref(GLOBAL, 'diffExpanded', (v) => parseBool(v, false))
+  const expandedNow = expanded && (tab === 'diff' || tab === 'summarised')
   useNavField('reviewTab', tab, (v) => setTab(parseChoice(v, TAB_IDS, 'mrs')))
   // The Diff tab has three flavors: Summarised, Linear and Stacked. The rail picks them, so the view of the Diff tab is kept here.
   const hasCombined = r.data.combined.length > 0
@@ -271,66 +274,68 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
   }, [r.nav?.nonce])
 
   return (
-    <div className="page wide" data-testid="mrs-tab">
-      <header className="reviewhead">
-        <button className="ghost" onClick={props.onHome} title="Back to the reviews">
-          ← Reviews
-        </button>
-        <div className="headtitle">
-          <h1 data-testid="review-name" title={reviewLabelTip(data.id, data.title)}>
-            {reviewLabel(data.id, data.title)}
-          </h1>
-          <span className="sub" data-testid="subtitle">
-            {[
-              rows.length > 0 || localMrs.length === 0 ? `${rows.length} remote ${rows.length === 1 ? 'change' : 'changes'}` : '',
-              localMrs.length > 0 ? `${localMrs.length} local ${localMrs.length === 1 ? 'change' : 'changes'}` : ''
-            ]
-              .filter(Boolean)
-              .join(', ')}{' '}
-            in {repoCount} {repoCount === 1 ? 'repository' : 'repositories'}
-            {data.viewer && ` · signed in as ${data.viewer}`}
-            {data.issues.length > 0 && ` · ${data.issues.map((t) => t.key).join(', ')}`}
-          </span>
-        </div>
-        <button
-          className="editreview"
-          data-testid="edit-review"
-          title="Add or remove remote changes, local changes and issues"
-          onClick={() => setEditing(true)}
-        >
-          <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6">
-            <path d="M11.5 2.5l2 2L5 13l-3 1 1-3z" strokeLinejoin="round" />
-            <path d="M10 4l2 2" />
-          </svg>
-          Edit review
-        </button>
-        <span className="grow" />
+    <div className={expandedNow ? 'page wide expanded' : 'page wide'} data-testid="mrs-tab">
+      <div className={r.refreshBanner || r.sections.pending || r.sections.error ? 'reviewtop alert' : 'reviewtop'}>
+        <header className="reviewhead">
+          <button className="ghost" onClick={props.onHome} title="Back to the reviews">
+            ← Reviews
+          </button>
+          <div className="headtitle">
+            <h1 data-testid="review-name" title={reviewLabelTip(data.id, data.title)}>
+              {reviewLabel(data.id, data.title)}
+            </h1>
+            <span className="sub" data-testid="subtitle">
+              {[
+                rows.length > 0 || localMrs.length === 0 ? `${rows.length} remote ${rows.length === 1 ? 'change' : 'changes'}` : '',
+                localMrs.length > 0 ? `${localMrs.length} local ${localMrs.length === 1 ? 'change' : 'changes'}` : ''
+              ]
+                .filter(Boolean)
+                .join(', ')}{' '}
+              in {repoCount} {repoCount === 1 ? 'repository' : 'repositories'}
+              {data.viewer && ` · signed in as ${data.viewer}`}
+              {data.issues.length > 0 && ` · ${data.issues.map((t) => t.key).join(', ')}`}
+            </span>
+          </div>
+          <button
+            className="editreview"
+            data-testid="edit-review"
+            title="Add or remove remote changes, local changes and issues"
+            onClick={() => setEditing(true)}
+          >
+            <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <path d="M11.5 2.5l2 2L5 13l-3 1 1-3z" strokeLinejoin="round" />
+              <path d="M10 4l2 2" />
+            </svg>
+            Edit review
+          </button>
+          <span className="grow" />
 
-        <button className="ghost" onClick={r.reload}>
-          Reload
-        </button>
-        <AiPanel />
-      </header>
-      {r.refreshBanner && (
-        <div className="banner warn" data-testid="refresh-banner">
-          {changedText(r.refreshBanner, data.mrs)} <button onClick={r.reload}>Refresh</button>
-        </div>
-      )}
-      {(r.sections.pending || r.sections.error) && (
-        <div
-          className="banner warn"
-          data-testid="sections-banner"
-          title={r.sections.error ?? (r.sections.problems.length > 0 ? r.sections.problems.slice(0, 8).join('\n') : undefined)}
-        >
-          {r.sections.error
-            ? 'The AI could not write the Summarised page. Open the Summarised tab and press Try again.'
-            : r.sections.problems.length > 0
-              ? `The Summarised page is out of date: the changes moved since it was written (${r.sections.problems.length} problem(s)). The AI is writing it again.`
-              : r.sections.context === 'gathering'
-                ? 'Gathering context for the Summarised page…'
-                : 'The AI is writing the Summarised page…'}
-        </div>
-      )}
+          <button className="ghost" onClick={r.reload}>
+            Reload
+          </button>
+          <AiPanel />
+        </header>
+        {r.refreshBanner && (
+          <div className="banner warn" data-testid="refresh-banner">
+            {changedText(r.refreshBanner, data.mrs)} <button onClick={r.reload}>Refresh</button>
+          </div>
+        )}
+        {(r.sections.pending || r.sections.error) && (
+          <div
+            className="banner warn"
+            data-testid="sections-banner"
+            title={r.sections.error ?? (r.sections.problems.length > 0 ? r.sections.problems.slice(0, 8).join('\n') : undefined)}
+          >
+            {r.sections.error
+              ? 'The AI could not write the Summarised page. Open the Summarised tab and press Try again.'
+              : r.sections.problems.length > 0
+                ? `The Summarised page is out of date: the changes moved since it was written (${r.sections.problems.length} problem(s)). The AI is writing it again.`
+                : r.sections.context === 'gathering'
+                  ? 'Gathering context for the Summarised page…'
+                  : 'The AI is writing the Summarised page…'}
+          </div>
+        )}
+      </div>
       <div className="reviewbody">
         <div className="tabs" role="tablist">
           {TABS.map((t) =>
@@ -468,8 +473,17 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
           )}
         </div>
         <div className="reviewmain">
-          {tab === 'diff' && <DiffTab mode="diff" visible={visibleKey} view={diffView} onView={setDiffView} />}
-          {tab === 'summarised' && <DiffTab mode="summarised" visible={visibleKey} />}
+          {tab === 'diff' && (
+            <DiffTab
+              mode="diff"
+              visible={visibleKey}
+              view={diffView}
+              onView={setDiffView}
+              expanded={expandedNow}
+              onToggleExpanded={() => setExpanded(!expanded)}
+            />
+          )}
+          {tab === 'summarised' && <DiffTab mode="summarised" visible={visibleKey} expanded={expandedNow} onToggleExpanded={() => setExpanded(!expanded)} />}
           {tab !== 'diff' && tab !== 'summarised' && (
             <div className="tabpane">
               {tab === 'issues' && (

@@ -11,6 +11,7 @@ const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v ? v
 const at = githubAt
 
 const viewers = new Map<string, string>()
+export const resetViewerCache = (): void => viewers.clear()
 
 export async function currentUser(host: string): Promise<string> {
   const known = viewers.get(host)

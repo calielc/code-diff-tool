@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { app, safeStorage } from 'electron'
 import { credentialFor, restApi, setCredentialProvider, type Credential, type Kind } from '../clients/rest-api'
@@ -75,9 +76,17 @@ export function listAccess(): AccessInfo[] {
   })
 }
 
+// Saves and removals go one at a time, so two at once never lose a token.
+let queue: Promise<unknown> = Promise.resolve()
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const result = queue.then(fn, fn)
+  queue = result.catch(() => undefined)
+  return result
+}
+
 async function persist(store: Store): Promise<void> {
   await mkdir(join(file(), '..'), { recursive: true })
-  const tmp = `${file()}.${process.pid}.tmp`
+  const tmp = `${file()}.${process.pid}.${randomUUID()}.tmp`
   await writeFile(tmp, JSON.stringify(store, null, 2), 'utf8')
   await rename(tmp, file())
   cache = store
@@ -108,22 +117,29 @@ export async function saveAccess(kind: Kind, host: string, cred: Credential): Pr
   } catch (e) {
     return { ok: false, error: `That token did not work: ${e instanceof Error ? e.message : String(e)}` }
   }
-  const store = { ...readStoreSync() }
   const secret: Credential = { token: cred.token.trim(), ...(kind === 'jira' ? { email: cred.email?.trim() } : {}) }
-  store[keyOf(kind, h)] = { enc: safeStorage.encryptString(JSON.stringify(secret)).toString('base64'), ...(secret.email ? { email: secret.email } : {}) }
-  await persist(store)
+  await serial(async () => {
+    const store = { ...readStoreSync() }
+    store[keyOf(kind, h)] = { enc: safeStorage.encryptString(JSON.stringify(secret)).toString('base64'), ...(secret.email ? { email: secret.email } : {}) }
+    await persist(store)
+  })
   return { ok: true, user }
 }
 
 export async function removeAccess(kind: Kind, host: string): Promise<void> {
-  const store = {
-    ...(await readFile(file(), 'utf8').then(
-      (s) => JSON.parse(s) as Store,
-      () => ({}) as Store
-    ))
-  }
-  delete store[keyOf(kind, host)]
-  await persist(store)
+  await serial(async () => {
+    let raw: string
+    try {
+      raw = await readFile(file(), 'utf8')
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return // nothing is saved, so nothing to remove
+      throw e
+    }
+    // A file that cannot be read is never replaced, because that would wipe every saved token.
+    const store = { ...(JSON.parse(raw) as Store) }
+    delete store[keyOf(kind, host)]
+    await persist(store)
+  })
 }
 
 /** Register the store with the REST transport. */

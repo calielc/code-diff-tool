@@ -8,7 +8,7 @@ export function setAppOrigins(origins: string[]): void {
 }
 
 export function isAppUrl(url: string | undefined): boolean {
-  return !!url && appOrigins.some((o) => url === o || url.startsWith(o))
+  return !!url && appOrigins.some((o) => url === o || url.startsWith(o.endsWith('/') ? o : `${o}/`))
 }
 
 /**

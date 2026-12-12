@@ -9,7 +9,7 @@ const main = join(__dirname, '../../out/main/index.js')
 
 function launch(env: Record<string, string> = {}): Promise<ElectronApplication> {
   const userData = mkdtempSync(join(tmpdir(), 'codediff-ud-'))
-  return electron.launch({ args: [main], env: { ...process.env, CODEDIFF_USER_DATA: userData, ...env } as Record<string, string> })
+  return electron.launch({ args: [main], env: { ...process.env, CODEDIFF_TEST: '1', CODEDIFF_USER_DATA: userData, ...env } as Record<string, string> })
 }
 
 test('shows the Prerequisites screen with one row per tool', async () => {
@@ -95,7 +95,7 @@ test('the renderer has no require and no ipcRenderer (check 6)', async () => {
 test('a second start opens a window again when the first window was closed, and the first instance does not crash', async () => {
   test.skip(process.platform !== 'darwin', 'macOS keeps the app alive with no window')
   const ud = mkdtempSync(join(tmpdir(), 'codediff-ud-'))
-  const env = { ...process.env, CODEDIFF_USER_DATA: ud } as Record<string, string>
+  const env = { ...process.env, CODEDIFF_TEST: '1', CODEDIFF_USER_DATA: ud } as Record<string, string>
   const first = await electron.launch({ args: [main], env })
   await first.firstWindow()
   const errors: string[] = []
@@ -114,7 +114,7 @@ test('a second start opens a window again when the first window was closed, and 
 
 test('starting the app twice leaves one window (check 5)', async () => {
   const ud = mkdtempSync(join(tmpdir(), 'codediff-ud-'))
-  const env = { ...process.env, CODEDIFF_USER_DATA: ud } as Record<string, string>
+  const env = { ...process.env, CODEDIFF_TEST: '1', CODEDIFF_USER_DATA: ud } as Record<string, string>
   const first = await electron.launch({ args: [main], env })
   await first.firstWindow()
   // The second copy must quit by itself because the first holds the lock.

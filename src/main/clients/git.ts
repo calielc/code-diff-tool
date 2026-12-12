@@ -177,12 +177,6 @@ export async function readBlob(cwd: string, revision: string, path: string): Pro
   return { bytes: r.stdoutBytes } // raw, never trimmed
 }
 
-/** `git ls-tree <revision> -- <path>`, used to find a submodule entry. */
-export async function treeEntry(cwd: string, revision: string, path: string): Promise<string | null> {
-  const r = await git(cwd, ['ls-tree', revision, '--', path])
-  return r.stdout || null
-}
-
 export interface TextRead {
   binary: boolean
   /** Split on \n only, a trailing empty piece removed (file 03 section 2.4). */

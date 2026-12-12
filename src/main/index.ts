@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { registerAppHandlers } from './ipc/app'
 import { registerAccessHandlers } from './ipc/access'
 import { registerChatHandlers } from './ipc/chat'
+import { cancelAllChats } from './services/chat'
 import { registerCommentHandlers } from './ipc/comments'
 import { registerDevHandlers } from './ipc/dev'
 import { registerReviewHandlers } from './ipc/reviews'
@@ -29,8 +30,8 @@ app.setName('Code Diff Tool')
 // Test runs keep the window hidden and out of the Dock, so they never take over the screen.
 const hideWindow = process.env['CODEDIFF_HIDE_WINDOW'] === '1'
 if (hideWindow) app.dock?.hide()
-// Tests point the app at a throw-away data folder.
-if (process.env['CODEDIFF_USER_DATA']) app.setPath('userData', process.env['CODEDIFF_USER_DATA'])
+// Tests point the app at a throw-away data folder. The hook works only when CODEDIFF_TEST is 1.
+if (process.env['CODEDIFF_TEST'] === '1' && process.env['CODEDIFF_USER_DATA']) app.setPath('userData', process.env['CODEDIFF_USER_DATA'])
 
 // One instance only, so two apps never fetch in the same clone (file 05 section 6.6).
 if (!app.requestSingleInstanceLock()) {
@@ -137,6 +138,7 @@ if (!app.requestSingleInstanceLock()) {
     if (stopping) return
     stopping = true
     e.preventDefault()
+    cancelAllChats()
     void stopAllRuns().finally(() => app.quit())
   })
 

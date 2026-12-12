@@ -60,6 +60,22 @@ export interface RestOptions {
  * One REST call. Returns the parsed JSON, or null for an empty answer. A GET field becomes a query parameter.
  * GitHub's GraphQL endpoint takes `query` and variables from the fields,.
  */
+const MAX_REDIRECTS = 5
+
+/** A redirect is followed only inside the same origin, so a token header never goes to another host (undici drops only Authorization). */
+async function fetchSameOrigin(url: URL, init: RequestInit): Promise<Response> {
+  let target = url
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const res = await fetch(target, { ...init, redirect: 'manual' })
+    const location = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null
+    if (!location) return res
+    const next = new URL(location, target)
+    if (next.origin !== url.origin) throw new Error(`${url.host} redirected to ${next.host}, and the token is sent to ${url.host} only.`)
+    target = next
+  }
+  throw new Error('Too many redirects.')
+}
+
 export async function restApi(
   kind: Kind,
   host: string,
@@ -82,7 +98,7 @@ export async function restApi(
   const signal = scope ? AbortSignal.any([scope, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS)
   let res: Response
   try {
-    res = await fetch(url, { method, headers: { ...authHeaders(kind, cred), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body, signal })
+    res = await fetchSameOrigin(url, { method, headers: { ...authHeaders(kind, cred), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body, signal })
   } catch (e) {
     if (scope?.aborted) throw new RestError('Canceled.')
     const reason =

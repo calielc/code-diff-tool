@@ -51,8 +51,16 @@ let queue: Promise<unknown> = Promise.resolve()
 /** Temporary file then rename (file 05 section 6.6). */
 export function writeAppState(patch: Partial<AppState>): Promise<AppState> {
   const run = async (): Promise<AppState> => {
-    const next = { ...(await readAppState()), ...patch }
     const target = file()
+    // A file that is there and cannot be read is never replaced with the defaults, because that would lose the settings.
+    const current = await readFile(target, 'utf8').then(
+      () => readAppState(),
+      (e: NodeJS.ErrnoException) => {
+        if (e.code === 'ENOENT') return defaults()
+        throw e
+      }
+    )
+    const next = { ...current, ...patch }
     await mkdir(join(target, '..'), { recursive: true })
     const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`
     await writeFile(tmp, JSON.stringify(next, null, 2), 'utf8')

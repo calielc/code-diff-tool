@@ -16,7 +16,7 @@ test('the packaged app starts, reports its version and carries its icon (accepta
   const ud = join(base, 'ud')
   mkdirSync(ud)
   writeFileSync(join(ud, 'app-state.json'), JSON.stringify({ schemaVersion: 1, workspaceRoot: root, firstRunDone: true }))
-  const app = await electron.launch({ executablePath: exe, env: { ...process.env, CODEDIFF_USER_DATA: ud } as Record<string, string> })
+  const app = await electron.launch({ executablePath: exe, env: { ...process.env, CODEDIFF_TEST: '1', CODEDIFF_USER_DATA: ud } as Record<string, string> })
   const page = await app.firstWindow()
   await expect(page.getByRole('heading', { name: 'Prerequisites' })).toBeVisible()
   expect(await app.evaluate(({ app: a }) => a.isPackaged)).toBe(true)

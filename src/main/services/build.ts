@@ -16,6 +16,7 @@ import { buildCombined, type CombinedMr } from '../diff/combined'
 import { buildFiles, mapLimit } from '../diff/mr-files'
 import type { CombinedPart, FileObject } from '@shared/diff'
 import { readSnapshot, viewerOf } from '../clients/forge'
+import { limited } from '../clients/limit'
 import { cancelScope } from '../processes/run'
 import { withLock } from './lock'
 import { readReviewFile } from './reviews'
@@ -173,7 +174,7 @@ async function runBuild(job: Job): Promise<Result<BuildResult>> {
     stage('reading', 'running', `0 of ${located.length}`)
     const snaps = await Promise.all(
       located.map(async (l) => {
-        const snap = await readSnapshot(l.ref)
+        const snap = await limited(() => readSnapshot(l.ref))
         stage('reading', 'running', `${++done} of ${located.length}`, done / located.length)
         return snap
       })

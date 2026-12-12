@@ -241,6 +241,8 @@ async function execute(
     live.state = state
     live.error = error
     live.endedAt = new Date().toISOString()
+    // A stop already saved this run and left the place free. A run that started after it owns the entry and the file now.
+    if (active.get(keyOf(slug, kind))?.live !== live) return
     active.delete(keyOf(slug, kind))
     await save(root, slug, kind, live)
   }

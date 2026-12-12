@@ -20,8 +20,15 @@ const interval = (): number => (process.env['CODEDIFF_TEST'] === '1' && Number(p
  */
 export async function startWatch(root: string, slug: string, heads: Record<string, string>, emit: (e: WatchEvent) => void): Promise<void> {
   stopWatch(slug)
+  // The watch is registered before the first wait, so a stop or a second start that comes during the wait ends this one.
+  const w: Watch = { timer: null, stopped: false }
+  watches.set(slug, w)
+  const drop = (): void => {
+    if (watches.get(slug) === w) watches.delete(slug)
+  }
   const ctx = await reviewMrs(root, slug)
-  if (!ctx.ok) return
+  if (w.stopped) return
+  if (!ctx.ok) return drop()
   const refs = new Map<string, ChangeRef>()
   const known = new Map<string, string>()
   for (const [key, sha] of Object.entries(heads)) {
@@ -31,10 +38,8 @@ export async function startWatch(root: string, slug: string, heads: Record<strin
       known.set(key, sha)
     }
   }
-  if (refs.size === 0) return
+  if (refs.size === 0) return drop()
 
-  const w: Watch = { timer: null, stopped: false }
-  watches.set(slug, w)
   const lastStatus = new Map<string, string>()
   const lastApprovals = new Map<string, string>()
   const lastThreads = new Map<string, string>()

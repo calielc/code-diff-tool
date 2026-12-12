@@ -54,7 +54,7 @@ afterEach(() => {
     delete process.env[k]
 })
 
-describe('the ticket text for the prompt (file 04 section 9.4)', () => {
+describe('the issue text for the prompt (file 04 section 9.4)', () => {
   it('lists the criteria, the attachment files, the description and the comments', () => {
     expect(issueText(issue('PROJ-1'), ['5-a.png'])).toBe(
       '# PROJ-1: Title of PROJ-1\n\n## The acceptance criteria\n\n- AC1: First\n- AC2: Second\n\n## Attachment files\n\n- `5-a.png`\n\n## Description\n\nDo the thing.\n\n## Comments\n\n### Bob, 2026-11-11\n\nLooks right'

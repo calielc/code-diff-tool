@@ -5,6 +5,9 @@ import type { Result } from '@shared/types'
 import { cancelChat, startChat, type ChatEvent } from '../services/chat'
 import { handle } from './guard'
 
+/** The chats of each window. One listener on the window stops them all, so a long session adds no listener for each turn. */
+const owned = new WeakMap<object, Set<string>>()
+
 const common = { slug: z.string().regex(SLUG_RE), session: z.string().max(64), resume: z.boolean(), model: z.string().max(20), prompt: z.string().max(200_000) }
 
 const request = z.discriminatedUnion('kind', [
@@ -20,7 +23,12 @@ export function registerChatHandlers(): void {
       if (!sender.isDestroyed()) sender.send(CH.chatEvent, e)
     })
     // A chat whose window closes is stopped, because it costs money while it runs.
-    if (r.ok) sender.once('destroyed', () => cancelChat(r.value.id))
+    if (r.ok) {
+      const ids = owned.get(sender) ?? new Set<string>()
+      if (ids.size === 0 && !owned.has(sender)) sender.once('destroyed', () => ids.forEach((id) => cancelChat(id)))
+      owned.set(sender, ids)
+      ids.add(r.value.id)
+    }
     return r
   })
   handle(CH.chatCancel, z.string().uuid(), (id) => cancelChat(id))

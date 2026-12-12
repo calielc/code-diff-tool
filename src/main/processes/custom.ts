@@ -43,6 +43,8 @@ export async function* askCustom(tool: CustomTool, input: AskInput, signal?: Abo
     text += piece
     yield out({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } } })
   }
+  // A stopped or timed out run gives no result, as the Claude and Codex adapters do, so a partial text is never taken as an answer.
+  if (signal?.aborted) return
   yield out({ type: 'result', subtype: 'success', is_error: false, duration_ms: Date.now() - started, result: text.trim(), session_id: input.session })
 }
 

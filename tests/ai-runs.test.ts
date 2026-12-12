@@ -196,7 +196,12 @@ describe('startRun refusals', () => {
     ['the model is unknown', () => undefined, { ...review, model: 'gpt' }, 'model is not one of haiku, sonnet, opus, fable.'],
     ['the effort is unknown', () => undefined, { ...review, effort: 'extreme' }, 'effort is not one of low, medium, high, xhigh, max.'],
     ['the context is not ready', () => (world.session = makeSession({ contextStatus: 'gathering' })), review, 'The review context is not ready yet.'],
-    ['an issue cannot be read', () => (world.session = makeSession({ issues: [{ key: 'PROJ-1', error: 'not found' }] })), review, 'Cannot read PROJ-1: not found.'],
+    [
+      'an issue cannot be read',
+      () => (world.session = makeSession({ issues: [{ key: 'PROJ-1', error: 'not found' }] })),
+      review,
+      'Cannot read PROJ-1: not found.'
+    ],
     [
       'there is no criterion to validate',
       () => undefined,

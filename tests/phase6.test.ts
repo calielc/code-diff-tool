@@ -76,7 +76,9 @@ describe('Jira over REST (file 05 section 3.3)', () => {
     expect(forge!.calls[0].auth).toBe(`Basic ${Buffer.from('me@example.com:jira-token').toString('base64')}`)
   })
   it('turns a missing field into the documented default', async () => {
-    forge!.setFixture(issue('PROJ-2', { summary: undefined, assignee: null, description: null, issuetype: undefined, status: undefined, attachment: undefined }))
+    forge!.setFixture(
+      issue('PROJ-2', { summary: undefined, assignee: null, description: null, issuetype: undefined, status: undefined, attachment: undefined })
+    )
     const t = await readIssue(access, 'PROJ-2')
     expect(t).toMatchObject({ title: 'PROJ-2', assignee: null, type: null, status: null, description: '', criteria: [], attachments: [] })
   })

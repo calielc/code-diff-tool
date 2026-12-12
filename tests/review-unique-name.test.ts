@@ -99,7 +99,10 @@ describe('an ID is used by one review only', () => {
     seed('PROJ-1', 'Login fix')
     seed('PROJ-2', 'Search')
 
-    expect(await renameReview(root, 'PROJ-2', ' login fix ')).toEqual({ ok: false, error: 'A review with the ID "login fix" already exists. Choose another ID.' })
+    expect(await renameReview(root, 'PROJ-2', ' login fix ')).toEqual({
+      ok: false,
+      error: 'A review with the ID "login fix" already exists. Choose another ID.'
+    })
     expect(await renameReview(root, 'PROJ-2', 'SEARCH')).toEqual({ ok: true, value: { id: 'SEARCH' } })
   })
 })

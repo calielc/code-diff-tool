@@ -47,6 +47,9 @@ paths = [
   '''(^|/)pnpm-lock\.yaml$''',
   '''(^|/)yarn\.lock$''',
   '''(^|/)\.gitleaks\.toml$''',
+  # The owner name is meant to show in the licence and in the author field of package.json.
+  '''(^|/)LICENSE$''',
+  '''(^|/)package\.json$''',
   # Files full of GUIDs, coordinates or generated numbers.
   '''\.(sln|csproj|vbproj|fsproj|kml|svg|resx)$''',
 ]

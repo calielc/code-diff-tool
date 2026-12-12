@@ -14,8 +14,8 @@ export default defineConfig({
       include: ['src/main/**/*.ts', 'src/shared/**/*.ts', 'src/renderer/highlight/**/*.ts'],
       exclude: ['src/**/*.d.ts'],
       reporter: ['text-summary', 'json-summary', 'lcov'],
-      // A few points under the measure of 2026-12-12 (lines 74.6, statements 73.5, functions 70.5, branches 69.3), so a real drop fails and noise does not.
-      thresholds: { lines: 70, statements: 70, functions: 65, branches: 65 }
+      // A few points under the measure of 2026-12-12 (lines 91.6, statements 90.0, functions 89.2, branches 83.4), so a real drop fails and noise does not.
+      thresholds: { lines: 88, statements: 87, functions: 86, branches: 80 }
     }
   }
 })

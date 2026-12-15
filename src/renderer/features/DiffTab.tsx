@@ -1022,19 +1022,19 @@ export function DiffTab(props: {
           className={compare === 'all' ? 'on' : ''}
           aria-pressed={compare === 'all'}
           data-testid="compare-all"
-          title="Each file shows the whole change against the target branch"
+          title="Each file shows the whole change against the target branch, with the commits you viewed included"
           onClick={() => setCompare('all')}
         >
-          All
+          Whole change
         </button>
         <button
           className={compare === 'unviewed' ? 'on' : ''}
           aria-pressed={compare === 'unviewed'}
           data-testid="compare-unviewed"
-          title="A file with viewed commits shows only what the later commits changed"
+          title="Each file shows only what changed after the commits you viewed"
           onClick={() => setCompare('unviewed')}
         >
-          Unviewed
+          Since viewed
         </button>
       </span>
     </div>
@@ -1941,8 +1941,8 @@ function FileBody(props: {
       )}
       {sinceReady && since && (
         <div className="banner warn commitbanner" data-testid="since-banner">
-          Compare unviewed: only what {since.count === 1 ? 'the last commit' : `the last ${since.count} commits`} changed in this file, after the commits you
-          viewed. Switch to Compare all to see the whole change and to comment: comments go on HEAD.
+          Since viewed: only what {since.count === 1 ? 'the last commit' : `the last ${since.count} commits`} changed in this file, after the commits you
+          viewed. Switch to Whole change to see the whole change and to comment: comments go on HEAD.
         </div>
       )}
       {!commit && (wholeFile.length > 0 || wholeFileDrafts.length > 0) && (

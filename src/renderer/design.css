@@ -2844,3 +2844,28 @@ tr.minegroup.subgroup td {
   margin: 6px 0 0;
   padding: 0 2px;
 }
+
+/* One bar over the diff: Compare, Diff view, Word wrap, Expand, the file and comment buttons and Submit review */
+.diffbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  margin: 0;
+}
+.diffbar button {
+  font-weight: 500;
+}
+.diffbar button.primary {
+  font-weight: 600;
+}
+.diffbar .barnote {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

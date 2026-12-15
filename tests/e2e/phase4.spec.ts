@@ -163,7 +163,7 @@ test('shows files with git line numbers, binary and spaced paths, and the noise 
   await page.getByTestId('file-img.bin').click()
   // "Everything" shows the whitespace-only file
   await openFilters(page)
-  await page.getByRole('button', { name: 'All', exact: true }).click()
+  await page.getByRole('group', { name: 'Changes' }).getByRole('button', { name: 'All', exact: true }).click()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('file-ws.txt')).toBeVisible()
   await page.getByTestId('file-ws.txt').click()

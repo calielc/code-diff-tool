@@ -2869,3 +2869,13 @@ tr.minegroup.subgroup td {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.diffbar .barsep {
+  flex: none;
+  align-self: center;
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+}
+.diffbar .fgroup {
+  gap: 8px;
+}

@@ -967,6 +967,7 @@ export function DiffTab(props: {
           )}
         </span>
       )}
+      <span className="barsep" aria-hidden="true" />
       <button
         className={wrap ? 'ctxbtn wrapbtn on' : 'ctxbtn wrapbtn'}
         data-testid="wrap-toggle"
@@ -1237,6 +1238,7 @@ export function DiffTab(props: {
         <section className="rightcard">
           <div className="diffbar" data-testid="review-bar">
             {view !== 'summarised' && compareGroup}
+            {view !== 'summarised' && <span className="barsep" aria-hidden="true" />}
             {view !== 'summarised' && layoutGroup}
             <span className="muted small grow barnote" title={unmarked ?? undefined} data-testid="review-bar-text">
               {unmarked ??
@@ -1244,6 +1246,7 @@ export function DiffTab(props: {
                   ? `${draftCount} ${draftCount === 1 ? 'draft' : 'drafts'} not posted yet. Post or delete each one.`
                   : 'Hover a line and press + to comment. A comment is posted at once.')}
             </span>
+            <span className="barsep" aria-hidden="true" />
             <button data-testid="prev-file" disabled={visible.length < 2 || view === 'summarised'} onClick={() => move(-1)}>
               Previous <kbd>p</kbd>
             </button>
@@ -1256,6 +1259,7 @@ export function DiffTab(props: {
             <button data-testid="next-comment" onClick={() => walk(1)}>
               ↓ Comment <kbd>c</kbd>
             </button>
+            <span className="barsep" aria-hidden="true" />
             <button
               className="primary"
               data-testid="open-submit"

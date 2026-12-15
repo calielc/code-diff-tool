@@ -1749,3 +1749,99 @@ table.adaptive thead th:not(:has(button)) {
 table.adaptive thead th {
   white-space: nowrap;
 }
+
+/* The picture diff: the old and the new picture side by side */
+.imgdiff {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px;
+}
+.imgpane {
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.imgpane figcaption {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.imgpane.del figcaption {
+  background: var(--del-bg);
+}
+.imgpane.add figcaption {
+  background: var(--add-bg);
+}
+.imgmeta {
+  margin-left: auto;
+  color: var(--muted);
+}
+.imgframe {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  padding: 8px;
+  overflow: auto;
+  background-color: var(--panel);
+  background-image:
+    linear-gradient(45deg, rgb(128 128 128 / 0.18) 25%, transparent 25%, transparent 75%, rgb(128 128 128 / 0.18) 75%),
+    linear-gradient(45deg, rgb(128 128 128 / 0.18) 25%, transparent 25%, transparent 75%, rgb(128 128 128 / 0.18) 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    8px 8px;
+}
+.imgframe img {
+  max-width: 100%;
+  height: auto;
+  image-rendering: auto;
+}
+@media (max-width: 800px) {
+  .imgdiff {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The view choices in the header of a file, on the line of the commits */
+.fh2 .viewctl {
+  margin-left: auto;
+}
+.imgdiff.overlay {
+  grid-template-columns: minmax(0, 1fr);
+}
+.imgslider {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.imgslider input[type='range'] {
+  flex: 1;
+  max-width: 320px;
+}
+.imgstack {
+  position: relative;
+  display: grid;
+  max-width: 100%;
+}
+.imgstack img {
+  grid-area: 1 / 1;
+  max-width: 100%;
+  height: auto;
+}
+.imgdivider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}

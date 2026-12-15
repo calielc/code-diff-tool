@@ -284,14 +284,21 @@ test('The Changes level and the file filters stand in the file panel, Diff view 
     'Changes'
   ])
   await expect(page.locator('.difftoolbar')).toHaveCount(0)
-  // The view controls stand in one bar over the diff, and no longer in the header of each file
-  await expect(page.locator('.fileheader .fgroup')).toHaveCount(0)
-  expect(await page.locator('.diffbar .fgroup').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))).toEqual(['Compare', 'Diff view'])
+  // Diff view and the lines of context stand in the header of the file, on the line of the commits. The bar over the diff has Compare and Expand.
+  await expect(page.locator('.fileheader .fh2 .fgroup')).toHaveCount(1)
+  await expect(page.locator('.fileheader').getByRole('group', { name: 'Diff view' }).getByRole('button')).toHaveText([
+    'Word wrap',
+    'Inline',
+    'Split',
+    'Final',
+    /^3/
+  ])
+  expect(await page.locator('.diffbar .fgroup').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))).toEqual(['Compare', 'View'])
 
   // The noise and layout buttons have short names
   await expect(page.getByRole('group', { name: 'Changes' }).getByRole('button')).toHaveText(['Code only', '+ Mechanical', 'All'])
-  // The Expand button stands in the same group, after the lines of context
-  await expect(page.getByRole('group', { name: 'Diff view' }).getByRole('button')).toHaveText(['Inline', 'Split', 'Final', /^3/, 'Word wrap', 'Expand'])
+  // The Expand button stands in the bar over the diff. Word wrap is in the header of the file, before Diff view.
+  await expect(page.locator('.diffbar').getByRole('group', { name: 'View' }).getByRole('button')).toHaveText(['Expand'])
 
   // With no filter on there is no Clear button. A filter that hides the file shows it, and Clear brings the file back.
   await expect(page.getByTestId('clear-filters')).toHaveCount(0)

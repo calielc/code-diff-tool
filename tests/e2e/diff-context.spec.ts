@@ -113,7 +113,7 @@ async function toDiff(page: Page): Promise<void> {
 
 const codeRows = (page: Page): Promise<number> => page.locator('table.diff td.code').count()
 
-test('the chevron next to Diff view chooses how many unchanged lines show around a change, and Final has no chevron', async () => {
+test('the chevron next to Diff view chooses how many unchanged lines show around a change, and Final disables it', async () => {
   const s = setup()
   const { app, page } = await open(s, fixtures(s))
   await toDiff(page)
@@ -159,7 +159,7 @@ test('the chevron next to Diff view chooses how many unchanged lines show around
   // Final is the new file as it will look. It has no chevron, because it has no context to choose.
   await expect(page.getByTestId('layout-full')).toHaveText('Final')
   await page.getByTestId('layout-full').click()
-  await expect(page.getByTestId('context-toggle')).toHaveCount(0)
+  await expect(page.getByTestId('context-toggle')).toBeDisabled()
   await expect(page.locator('table.diff.full td.code')).toHaveCount(30)
   await app.close()
 })

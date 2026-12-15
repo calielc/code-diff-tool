@@ -58,6 +58,7 @@ export const CH = {
   commitsList: 'commits:list',
   commitsFile: 'commits:file',
   commitsByFile: 'commits:byFile',
+  imagesRead: 'images:read',
   themeGet: 'theme:get',
   themeChoose: 'theme:choose',
   themeSet: 'theme:set',

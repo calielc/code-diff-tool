@@ -270,6 +270,8 @@ export function DiffTab(props: {
   const [layout, setLayout] = usePref<LayoutName>(GLOBAL, 'layout', (v) => parseChoice(v, ['inline', 'side', 'full'], 'inline'))
   // How many unchanged lines show around a change in Inline and Split. The choice is the same for every review.
   const [context, setContext] = usePref<ContextSetting>(GLOBAL, 'context', parseContext)
+  // Wrap long lines: a line that is wider than the panel continues on the next row, with a marker, so there is no sideways scroll.
+  const [wrap, setWrap] = usePref(GLOBAL, 'wrap', (v) => parseBool(v, false))
   const [contextOpen, setContextOpen] = useState(false)
   const contextRef = useRef<HTMLSpanElement>(null)
   useEffect(() => {
@@ -964,6 +966,19 @@ export function DiffTab(props: {
           )}
         </span>
       )}
+      <button
+        className={wrap ? 'ctxbtn wrapbtn on' : 'ctxbtn wrapbtn'}
+        data-testid="wrap-toggle"
+        aria-pressed={wrap}
+        title={
+          wrap
+            ? 'Long lines wrap onto the next row, and an arrow marks each wrapped row. Click to scroll sideways instead'
+            : 'Word wrap: show long lines on several rows instead of scrolling sideways'
+        }
+        onClick={() => setWrap(!wrap)}
+      >
+        Word wrap
+      </button>
       {toggleExpanded && (
         <button
           className={props.expanded ? 'ctxbtn expandbtn on' : 'ctxbtn expandbtn'}
@@ -1225,6 +1240,7 @@ export function DiffTab(props: {
                         focusLine={e.id === current?.id ? focusLine : null}
                         controls={i === 0 ? diffControls : undefined}
                         layout={layout}
+                        wrap={wrap}
                         context={context}
                         commentFilter={commentFilter}
                         commit={commitSel?.id === e.id ? commitSel.sha : null}
@@ -1244,6 +1260,7 @@ export function DiffTab(props: {
                     focusLine={focusLine}
                     controls={diffControls}
                     layout={layout}
+                    wrap={wrap}
                     context={context}
                     commentFilter={commentFilter}
                     commit={commit}
@@ -1342,6 +1359,8 @@ function FileBody(props: {
   /** The Diff view group. The first file of the panel shows it in its header, so the panel has one header only. */
   controls?: React.ReactNode
   layout: LayoutName
+  /** Long lines wrap onto the next row, and a marker shows on each wrapped row. */
+  wrap: boolean
   context: ContextSetting
   /** Which threads show: open ones, resolved ones, or all when it is empty. */
   commentFilter: Set<CommentKind>
@@ -1623,6 +1642,16 @@ function FileBody(props: {
         </>
       )
     }
+    const wrapClass = props.wrap ? ' wrap' : ''
+    // With wrapping, the table has fixed columns, so the code columns share the width and a long line breaks inside its own cell.
+    const wrapCols = (cols: ('ln' | 'sign' | 'code')[]): React.ReactNode =>
+      props.wrap ? (
+        <colgroup>
+          {cols.map((c, i) => (
+            <col key={i} className={'w' + c} />
+          ))}
+        </colgroup>
+      ) : null
     const rowClass = (l: LineObj): string => (l.t === '+' ? 'add' : l.t === '-' ? 'del' : 'ctx')
     const hunkRow = (key: string, h: LineObj[], span: number): React.ReactNode => {
       const firstOld = h.find((l) => l.o !== null)?.o
@@ -1639,7 +1668,8 @@ function FileBody(props: {
     if (props.layout === 'side') {
       // Side by side: a run of removed lines sits beside the run of added lines that follows it.
       body = (
-        <table className="diff side" data-testid="diff-table">
+        <table className={'diff side' + wrapClass} data-testid="diff-table">
+          {wrapCols(['ln', 'code', 'ln', 'sign', 'code'])}
           <tbody>
             {hunks.map((h, i) => {
               const rows: React.ReactNode[] = [hunkRow('h' + i, h, 5)]
@@ -1711,7 +1741,8 @@ function FileBody(props: {
       }
       let lastOffset = 0
       body = (
-        <table className="diff full" data-testid="diff-table">
+        <table className={'diff full' + wrapClass} data-testid="diff-table">
+          {wrapCols(['ln', 'ln', 'sign', 'code'])}
           <tbody>
             {file.lines.map((text, idx) => {
               const n = idx + 1
@@ -1736,7 +1767,8 @@ function FileBody(props: {
       )
     } else {
       body = (
-        <table className="diff" data-testid="diff-table">
+        <table className={'diff' + wrapClass} data-testid="diff-table">
+          {wrapCols(['ln', 'ln', 'sign', 'code'])}
           <tbody>
             {hunks.map((h, i) => [
               hunkRow('h' + i, h, 4),

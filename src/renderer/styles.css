@@ -803,6 +803,49 @@ table.diff tr.hunk td {
   color: var(--hunk-fg);
   font-size: 12px;
 }
+/* Wrap long lines. The columns are fixed, so the code cells share the width and a long line breaks inside its own cell. */
+table.diff.wrap {
+  table-layout: fixed;
+}
+table.diff.wrap col.wln {
+  width: 58px;
+}
+table.diff.wrap col.wsign {
+  width: 20px;
+}
+table.diff.wrap td {
+  vertical-align: top;
+}
+table.diff.wrap td.code {
+  position: relative;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* A hanging indent: a wrapped row starts 3 characters to the right of the first row, and the marker sits in that space. */
+  padding-left: calc(6px + 3ch);
+  text-indent: -3ch;
+}
+/* A wrapped row has a bold accent arrow in the indent. The row keeps the colour of its diff line. The mask draws the arrow once for each row height and hides the first row. */
+table.diff.wrap td.code::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6px;
+  width: 3ch;
+  pointer-events: none;
+  background: var(--accent);
+  mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' preserveAspectRatio='none'%3E%3Cpath d='M5 2v10h13M13 6l5.5 6L13 18' fill='none' stroke='black' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+    linear-gradient(to bottom, transparent 1.55em, black 1.55em);
+  mask-size:
+    3ch 1.55em,
+    100% 100%;
+  mask-repeat: repeat-y, no-repeat;
+  mask-composite: intersect;
+}
+table.diff.wrap td.code.empty::before {
+  content: none;
+}
 .avatar {
   display: inline-grid;
   place-items: center;

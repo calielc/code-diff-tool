@@ -178,3 +178,34 @@ test('the other tabs keep their normal layout, and the choice is saved for every
   // Assert
   await expect(page.locator(EXPANDED)).toHaveCount(1)
 })
+
+test('the Word wrap button wraps long lines in the diff, and the choice is kept for every review', async () => {
+  // Arrange
+  const { page, env } = await openDiff()
+  const button = page.getByTestId('wrap-toggle')
+  const table = page.getByTestId('diff-table').first()
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+  await expect(table).not.toHaveClass(/\bwrap\b/)
+
+  // Act
+  await button.click()
+
+  // Assert
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  await expect(table).toHaveClass(/\bwrap\b/)
+  await expect.poll(() => savedGlobal(env)['wrap']).toBe(true)
+
+  // Act: the Split and Final layouts wrap too
+  await page.getByTestId('layout-side').click()
+  await expect(page.getByTestId('diff-table').first()).toHaveClass(/\bwrap\b/)
+  await page.getByTestId('layout-full').click()
+  await expect(page.getByTestId('diff-table').first()).toHaveClass(/\bwrap\b/)
+
+  // Act
+  await button.click()
+
+  // Assert
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByTestId('diff-table').first()).not.toHaveClass(/\bwrap\b/)
+  await expect.poll(() => savedGlobal(env)['wrap']).toBe(false)
+})

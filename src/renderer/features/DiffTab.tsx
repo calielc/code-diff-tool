@@ -1046,6 +1046,29 @@ export function DiffTab(props: {
                     )}
                   </button>
                 </div>
+                <div className="fgroup comparebar" role="group" aria-label="Compare">
+                  <span className="glabel">Compare</span>
+                  <span className="seg toggles">
+                    <button
+                      className={compare === 'all' ? 'on' : ''}
+                      aria-pressed={compare === 'all'}
+                      data-testid="compare-all"
+                      title="Each file shows the whole change against the target branch"
+                      onClick={() => setCompare('all')}
+                    >
+                      All
+                    </button>
+                    <button
+                      className={compare === 'unviewed' ? 'on' : ''}
+                      aria-pressed={compare === 'unviewed'}
+                      data-testid="compare-unviewed"
+                      title="A file with viewed commits shows only what the later commits changed"
+                      onClick={() => setCompare('unviewed')}
+                    >
+                      Unviewed
+                    </button>
+                  </span>
+                </div>
                 {filtersOpen && (
                   <div className="filefilters" role="dialog" aria-label="Filters">
                     <div className="fgroup" role="group" aria-label="Status">
@@ -1088,29 +1111,6 @@ export function DiffTab(props: {
                         </span>
                       </div>
                     )}
-                    <div className="fgroup" role="group" aria-label="Compare">
-                      <span className="glabel">Compare</span>
-                      <span className="seg toggles">
-                        <button
-                          className={compare === 'all' ? 'on' : ''}
-                          aria-pressed={compare === 'all'}
-                          data-testid="compare-all"
-                          title="Each file shows the whole change against the target branch"
-                          onClick={() => setCompare('all')}
-                        >
-                          All
-                        </button>
-                        <button
-                          className={compare === 'unviewed' ? 'on' : ''}
-                          aria-pressed={compare === 'unviewed'}
-                          data-testid="compare-unviewed"
-                          title="A file with viewed commits shows only what the later commits changed"
-                          onClick={() => setCompare('unviewed')}
-                        >
-                          Unviewed
-                        </button>
-                      </span>
-                    </div>
                     <div className="fgroup" role="group" aria-label="Show only">
                       <span className="glabel">Show only</span>
                       <span className="seg toggles">

@@ -132,7 +132,6 @@ test('a commit of the change can be chosen to see what changed there, and marked
   await key('v')
   await page.getByTestId('head-chip').click()
   await expect(page.locator('table.diff tr.add')).toHaveCount(2)
-  await page.getByTestId('filters-toggle').click()
   await page.getByTestId('compare-unviewed').click()
   await expect(page.getByTestId('since-banner')).toContainText('the last commit')
   await expect(page.locator('table.diff tr.add')).toHaveCount(1)

@@ -2838,3 +2838,9 @@ tr.minegroup.subgroup td {
     transition: none;
   }
 }
+
+/* Compare: always visible under the file search box */
+.filterbar > .comparebar {
+  margin: 6px 0 0;
+  padding: 0 2px;
+}

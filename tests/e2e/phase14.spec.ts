@@ -123,5 +123,22 @@ test('a commit of the change can be chosen to see what changed there, and marked
   await page.getByTestId('viewed-now').uncheck()
   await expect(box(c1)).not.toBeChecked()
   await expect(box(c2)).not.toBeChecked()
+
+  // Compare unviewed: with the first commit viewed, the file shows only what the later commit changed
+  await page
+    .getByTestId('commit-' + c1)
+    .getByRole('button', { name: c1 })
+    .click()
+  await key('v')
+  await page.getByTestId('head-chip').click()
+  await expect(page.locator('table.diff tr.add')).toHaveCount(2)
+  await page.getByTestId('filters-toggle').click()
+  await page.getByTestId('compare-unviewed').click()
+  await expect(page.getByTestId('since-banner')).toContainText('the last commit')
+  await expect(page.locator('table.diff tr.add')).toHaveCount(1)
+  await expect(page.locator('.plusbtn')).toHaveCount(0)
+  await page.getByTestId('compare-all').click()
+  await expect(page.getByTestId('since-banner')).toHaveCount(0)
+  await expect(page.locator('table.diff tr.add')).toHaveCount(2)
   await app.close()
 })

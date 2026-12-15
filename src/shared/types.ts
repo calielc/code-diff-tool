@@ -209,8 +209,8 @@ export interface CodeDiffApi {
   commits: {
     /** The commits of a change that touch a file, oldest first. `upTo` stops at an older head of the change. */
     list(a: { slug: string; mr: string; path: string; oldPath: string; upTo?: string }): Promise<Result<CommitInfo[]>>
-    /** The file as one commit of the change changed it. */
-    file(a: { slug: string; mr: string; path: string; oldPath: string; sha: string }): Promise<Result<FileObject>>
+    /** The file as one commit of the change changed it, or with `from`, as the commits after `from` up to `sha` changed it. */
+    file(a: { slug: string; mr: string; path: string; oldPath: string; sha: string; from?: string }): Promise<Result<FileObject>>
     /** The commits of a change, and for each file the commits that touch it, from one read of the history. */
     byFile(a: { slug: string; mr: string }): Promise<Result<ChangeCommits>>
   }

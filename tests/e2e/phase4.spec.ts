@@ -137,9 +137,14 @@ test('shows files with git line numbers, binary and spaced paths, and the noise 
   // binary: no lines
   await page.getByTestId('file-img.bin').click()
   await expect(page.getByText('Binary file, no text diff.')).toBeVisible()
-  // an image that git flags as binary shows the same note, and an SVG is text, so it shows its lines
+  // an image that git flags as binary shows its picture diff and not the note, and an SVG is text, so it shows its lines
   await page.getByTestId('file-assets/logo.png').click()
-  await expect(page.getByText('Binary file, no text diff.')).toBeVisible()
+  await expect(page.getByTestId('image-diff')).toBeVisible()
+  await expect(page.getByTestId('image-after')).toBeVisible()
+  await expect(page.getByText('Binary file, no text diff.')).toHaveCount(0)
+  // a picture has no lines, so the view choices of its header are the picture views, and there is no Diff view
+  await expect(page.getByTestId('imageview-side')).toBeVisible()
+  await expect(page.getByTestId('layout-inline')).toHaveCount(0)
   await page.getByTestId('file-assets/icon.svg').click()
   await expect(page.locator('table.diff tr.add td.code').first()).toHaveText('<svg>')
   // the Types filter shows only the types that have files: Code, Tests and Config have none here

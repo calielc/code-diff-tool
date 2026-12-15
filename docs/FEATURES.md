@@ -64,6 +64,7 @@ The header shows the ID of the review and after a dash its title, a short line a
 - The Code changes tab shows the number of changes, and the open and total threads.
 - The Diff tab shows how many files you viewed, and the number of your drafts.
 - The Acceptance criteria tab shows one dot for each criterion, coloured by its state.
+- The banner for new commits shows only while you can see the window. If the change arrives while the window is hidden or in the background, there is no banner. The review reloads by itself when the window gets focus again.
 - A banner shows when new commits arrive on a change, when the Summarised page is out of date, or when the AI could not write it.
 
 ## 4. Issues

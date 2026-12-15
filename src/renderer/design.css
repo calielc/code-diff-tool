@@ -750,6 +750,7 @@ table.diff td.ln:first-child {
   white-space: nowrap;
 }
 .filetree {
+  container-type: inline-size;
 }
 @container (max-width: 260px) {
   .trow .statechip {

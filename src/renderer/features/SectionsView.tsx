@@ -41,6 +41,8 @@ import { api } from '../api'
 import { Code } from '../highlight/Code'
 import { useFileHighlight, type FileHighlight } from '../highlight/useFileHighlight'
 import { intraMapOf } from './intra-marks'
+import { parseBool } from '@shared/view-prefs'
+import { GLOBAL, usePref } from '../prefs'
 import { useReview } from './review-context'
 import { CommentForm, DraftCard, ThreadCard } from './ThreadViews'
 
@@ -544,7 +546,7 @@ function IndexRow(props: { doc: SectionsDocument; section: Section; index: numbe
  * The index in the left column: the progress, and one row for each section in order, "Everything else" last. A click goes to the section.
  * The Up and Down keys walk the rows, Home and End go to the first and the last, and Enter goes to the section.
  */
-function SectionsIndex(props: { doc: SectionsDocument; activeId: string | null; onGo(id: string): void }): React.JSX.Element {
+function SectionsIndex(props: { doc: SectionsDocument; hidden: ReadonlySet<string>; activeId: string | null; onGo(id: string): void }): React.JSX.Element {
   const r = useReview()
   const { doc } = props
   const acceptedCount = doc.sections.filter((s) => isAccepted(doc, r.accepted, r.viewed, s.id)).length
@@ -569,9 +571,9 @@ function SectionsIndex(props: { doc: SectionsDocument; activeId: string | null; 
         </span>
       </div>
       <ul className="tree indexlist" aria-label="Sections" onKeyDown={onKey}>
-        {doc.sections.map((s, i) => (
-          <IndexRow key={s.id} doc={doc} section={s} index={i} active={props.activeId === s.id} onGo={() => props.onGo(s.id)} />
-        ))}
+        {doc.sections.map((s, i) =>
+          props.hidden.has(s.id) ? null : <IndexRow key={s.id} doc={doc} section={s} index={i} active={props.activeId === s.id} onGo={() => props.onGo(s.id)} />
+        )}
       </ul>
     </div>
   )
@@ -610,6 +612,11 @@ export function SectionsView(props: { doc: SectionsDocument; level: LevelName; i
     return [...seen]
   }, [doc])
   const viewedCount = all.filter((id) => r.viewed.has(id)).length
+  // Only what is left to check: an accepted section, and a file of "Everything else" that is viewed, leave the page. A button brings them back.
+  const [hideDone, setHideDone] = usePref(GLOBAL, 'summaryHideDone', (v) => parseBool(v, true))
+  const hidden = useMemo(() => (hideDone ? acceptedIds : new Set<string>()), [hideDone, acceptedIds])
+  const leftRest = useMemo(() => (hideDone ? rest.filter((e) => !r.viewed.has(viewedId(e.mr, e.path))) : rest), [hideDone, rest, r.viewed])
+  const left = doc.sections.filter((s) => !hidden.has(s.id))
   const written = props.doc.sections.length
 
   // Collapse. The state is kept for each review. A section with no saved state is open, unless it is accepted.
@@ -728,7 +735,7 @@ export function SectionsView(props: { doc: SectionsDocument; level: LevelName; i
 
   return (
     <div className="sectionsview" data-testid="sections-view" ref={viewRef}>
-      {props.indexHost && createPortal(<SectionsIndex doc={doc} activeId={activeId} onGo={go} />, props.indexHost)}
+      {props.indexHost && createPortal(<SectionsIndex doc={doc} hidden={hidden} activeId={activeId} onGo={go} />, props.indexHost)}
       {props.doc.summary && (
         <p className="sectionsummary" data-testid="sections-summary">
           {props.doc.summary}
@@ -743,6 +750,17 @@ export function SectionsView(props: { doc: SectionsDocument; level: LevelName; i
           {all.length === 1 ? 'file' : 'files'} viewed
         </span>
         <span className="grow" />
+        {acceptedCount > 0 && (
+          <button
+            className={hideDone ? 'small on' : 'small'}
+            data-testid="hide-done"
+            aria-pressed={hideDone}
+            title={hideDone ? 'Accepted sections and viewed files are hidden. Click to show them again.' : 'Hide the accepted sections and the viewed files'}
+            onClick={() => setHideDone(!hideDone)}
+          >
+            {hideDone ? `Show ${acceptedCount} done` : 'Hide done'}
+          </button>
+        )}
         <button className="small" data-testid="collapse-all" onClick={() => setCollapsed(setAllCollapsed(ids, true))}>
           Collapse all
         </button>
@@ -760,14 +778,19 @@ export function SectionsView(props: { doc: SectionsDocument; level: LevelName; i
                 ? ` Everything else holds ${cover.inRest} ${cover.inRest === 1 ? 'file' : 'files'}${cover.inBoth > 0 ? `, ${cover.inBoth} of them with changes that a section also shows` : ''}.`
                 : ' Nothing is left out.')}
       </p>
-      {doc.sections.map((s, i) => (
+      {left.length === 0 && doc.sections.length > 0 && (
+        <p className="note" data-testid="all-done">
+          Everything is accepted. Nothing is left to check.
+        </p>
+      )}
+      {left.map((s) => (
         <SectionCard
           key={s.id}
           doc={doc}
           section={s}
-          index={i}
+          index={doc.sections.indexOf(s)}
           level={props.level}
-          rest={rest}
+          rest={leftRest}
           excerpts={excerpts[s.id] ?? []}
           collapsed={isShut(s.id)}
           onToggle={() => toggle(s.id)}

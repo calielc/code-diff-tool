@@ -193,20 +193,27 @@ test.describe.serial('the Summarised page', () => {
     }, testid)
 
   test('Accept collapses the section, marks its files viewed, and moves on to the next section. A file in several sections waits for all of them', async () => {
+    await expect(page.getByTestId('hide-done')).toHaveCount(0) // nothing is done yet, so there is nothing to hide
     await expect(page.getByTestId('section-s2')).toContainText('These changes are shown in section 1.') // a changed line is drawn once on the page
     await expect(page.getByTestId('section-files-s1').getByTestId('sfile-a.txt')).toHaveAttribute(
       'title',
       /Not viewed until you accept: The second idea, Everything else\./
     )
     await page.getByTestId('accept-s1').click()
-    await expect(page.getByTestId('section-s1')).toHaveAttribute('data-accepted', 'true')
-    await expect(page.getByTestId('section-s1')).toHaveAttribute('data-collapsed', 'true') // Accept collapses the section
-    await expect(page.getByTestId('section-files-s1')).toHaveCount(0) // its footer is hidden, and its header stays
-    await expect(page.getByTestId('section-progress-s1')).toHaveText('0 of 1 file viewed') // a.txt waits for the second idea
     // the next section that is not accepted is at the top of the page, and the index follows
     await expect.poll(() => topOf('section-s2')).toBeLessThan(40)
     expect(await topOf('section-s2')).toBeGreaterThan(-4)
     await expect(page.getByTestId('index-s2')).toHaveAttribute('aria-current', 'true')
+    // only what is left to check stays: the accepted section leaves the page and the index, and a button brings it back
+    await expect(page.getByTestId('section-s1')).toHaveCount(0)
+    await expect(page.getByTestId('index-s1')).toHaveCount(0)
+    await expect(page.getByTestId('hide-done')).toHaveText('Show 1 done')
+    await page.getByTestId('hide-done').click()
+    await expect(page.getByTestId('hide-done')).toHaveText('Hide done')
+    await expect(page.getByTestId('section-s1')).toHaveAttribute('data-accepted', 'true')
+    await expect(page.getByTestId('section-s1')).toHaveAttribute('data-collapsed', 'true') // Accept collapses the section
+    await expect(page.getByTestId('section-files-s1')).toHaveCount(0) // its footer is hidden, and its header stays
+    await expect(page.getByTestId('section-progress-s1')).toHaveText('0 of 1 file viewed') // a.txt waits for the second idea
     await page.getByTestId('accept-s2').click()
     await expect(page.getByTestId('section-progress-s2')).toHaveText('0 of 1 file viewed') // Everything else is not accepted yet
     await page.getByTestId('accept-everything-else').click()
@@ -264,6 +271,14 @@ test.describe.serial('the Summarised page', () => {
     await expect(page.getByTestId('index-s1')).toHaveAttribute('aria-current', 'true')
     await page.getByTestId('expand-all').click() // the sections are open for the tests that follow
     await expect(page.getByTestId('section-everything-else')).toHaveAttribute('data-collapsed', 'false')
+  })
+
+  test('Hide done leaves only what is left to check: with every section accepted the page says so', async () => {
+    await page.getByTestId('hide-done').click()
+    await expect(page.getByTestId('all-done')).toContainText('Nothing is left to check')
+    await expect(page.locator('article.section')).toHaveCount(0)
+    await page.getByTestId('hide-done').click() // the sections are shown for the tests that follow
+    await expect(page.locator('article.section')).toHaveCount(3)
   })
 
   test('a comment on a section is posted on the change with the name of the section, shows on the section, and resolves', async () => {

@@ -334,6 +334,14 @@ describe('the retry prompt and the built facts', () => {
     )
     expect(giveUpMessage(['one', 'two'])).toBe('The answer still had 2 problem(s) after 3 answers:\none\ntwo')
   })
+  it('leaves the files of a merged or a closed change out of the facts, because nothing of them is left to review', () => {
+    const L = (t: LineObj['t'], o: number | null, n: number | null): LineObj => ({ t, o, n, x: '' })
+    const hunks = [[L('+', null, 1)]]
+    const file = { path: 'a.ts', binary: false, generated: false, levels: { raw: { hunks }, strict: { hunks } } }
+    const mr = (key: string, state: string) => ({ key, noDiff: false, snapshot: { info: { diffRefs: { head: 'h' }, state } }, files: [file] })
+    const f = sectionFactsOf([mr('r!1', 'opened'), mr('r!2', 'merged'), mr('r!3', 'closed')])
+    expect([...f.files.keys()]).toEqual([fileKey('r!1', 'a.ts')])
+  })
   it('builds the facts from changes: runs of the Code only level, both sides, and no closed change', () => {
     const L = (t: LineObj['t'], o: number | null, n: number | null): LineObj => ({ t, o, n, x: '' })
     const raw = [[L(' ', 1, 1), L('-', 2, null), L('+', null, 2), L(' ', 3, 3), L('+', null, 4), L(' ', 4, 5)]]

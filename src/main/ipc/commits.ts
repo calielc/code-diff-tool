@@ -19,5 +19,16 @@ export function registerCommitHandlers(): void {
     (a) => commitsOfFile(a.slug, a.mr, a.path, a.oldPath, a.upTo)
   )
   handle(CH.commitsByFile, z.object({ slug: base.slug, mr: base.mr }), (a) => commitsByFile(a.slug, a.mr))
-  handle(CH.commitsFile, z.object({ ...base, sha: z.string().regex(/^[0-9a-f]{40}$/) }), (a) => fileAtCommit(a.slug, a.mr, a.sha, a.path, a.oldPath))
+  handle(
+    CH.commitsFile,
+    z.object({
+      ...base,
+      sha: z.string().regex(/^[0-9a-f]{40}$/),
+      from: z
+        .string()
+        .regex(/^[0-9a-f]{40}$/)
+        .optional()
+    }),
+    (a) => fileAtCommit(a.slug, a.mr, a.sha, a.path, a.oldPath, a.from)
+  )
 }

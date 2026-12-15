@@ -284,7 +284,9 @@ test('The Changes level and the file filters stand in the file panel, Diff view 
     'Changes'
   ])
   await expect(page.locator('.difftoolbar')).toHaveCount(0)
-  expect(await page.locator('.fileheader .fgroup').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))).toEqual(['Diff view'])
+  // The view controls stand in one bar over the diff, and no longer in the header of each file
+  await expect(page.locator('.fileheader .fgroup')).toHaveCount(0)
+  expect(await page.locator('.diffbar .fgroup').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))).toEqual(['Compare', 'Diff view'])
 
   // The noise and layout buttons have short names
   await expect(page.getByRole('group', { name: 'Changes' }).getByRole('button')).toHaveText(['Code only', '+ Mechanical', 'All'])

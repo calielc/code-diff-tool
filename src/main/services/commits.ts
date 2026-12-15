@@ -58,8 +58,8 @@ export async function commitsByFile(slug: string, mrKey: string): Promise<Result
   }
 }
 
-/** One file as one commit changed it: the diff of the commit against its first parent, with the three levels. */
-export async function fileAtCommit(slug: string, mrKey: string, sha: string, path: string, oldPath: string): Promise<Result<FileObject>> {
+/** One file as one commit changed it: the diff of the commit against its first parent, with the three levels. With `from`, the diff of the file from that commit to `sha` instead. */
+export async function fileAtCommit(slug: string, mrKey: string, sha: string, path: string, oldPath: string, from?: string): Promise<Result<FileObject>> {
   if (!SHA_RE.test(sha)) return { ok: false, error: 'Not a commit id.' }
   const range = await rangeOf(slug, mrKey)
   if (!range.ok) return range
@@ -67,7 +67,8 @@ export async function fileAtCommit(slug: string, mrKey: string, sha: string, pat
     // Only a commit of this change can be read
     const all = await commitList(range.value.dir, range.value.base, range.value.head)
     if (!all.some((c) => c.sha === sha)) return { ok: false, error: 'That commit is not part of this change.' }
-    const parent = await parentOf(range.value.dir, sha)
+    if (from && (!SHA_RE.test(from) || !all.some((c) => c.sha === from))) return { ok: false, error: 'That commit is not part of this change.' }
+    const parent = from ?? (await parentOf(range.value.dir, sha))
     if (!parent) return { ok: false, error: 'That is the first commit of the repository, so it has no parent to compare with.' }
     const files = await buildFiles(range.value.dir, parent, sha, new Map(), undefined, new Set([path, oldPath]))
     const file = files.find((f) => f.path === path || f.oldPath === oldPath || f.path === oldPath)

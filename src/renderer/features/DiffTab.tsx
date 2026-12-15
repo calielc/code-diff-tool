@@ -271,6 +271,7 @@ export function DiffTab(props: {
   // How many unchanged lines show around a change in Inline and Split. The choice is the same for every review.
   const [context, setContext] = usePref<ContextSetting>(GLOBAL, 'context', parseContext)
   // Wrap long lines: a line that is wider than the panel continues on the next row, with a marker, so there is no sideways scroll.
+  const [compare, setCompare] = usePref<'all' | 'unviewed'>(GLOBAL, 'compare', (v) => parseChoice(v, ['all', 'unviewed'], 'all'))
   const [wrap, setWrap] = usePref(GLOBAL, 'wrap', (v) => parseBool(v, false))
   const [contextOpen, setContextOpen] = useState(false)
   const contextRef = useRef<HTMLSpanElement>(null)
@@ -966,6 +967,7 @@ export function DiffTab(props: {
           )}
         </span>
       )}
+      <span className="barsep" aria-hidden="true" />
       <button
         className={wrap ? 'ctxbtn wrapbtn on' : 'ctxbtn wrapbtn'}
         data-testid="wrap-toggle"
@@ -1013,7 +1015,31 @@ export function DiffTab(props: {
       )}
     </div>
   )
-  const diffControls = layoutGroup
+  const compareGroup = (
+    <div className="fgroup" role="group" aria-label="Compare">
+      <span className="glabel">Compare</span>
+      <span className="seg toggles">
+        <button
+          className={compare === 'all' ? 'on' : ''}
+          aria-pressed={compare === 'all'}
+          data-testid="compare-all"
+          title="Each file shows the whole change against the target branch, with the commits you viewed included"
+          onClick={() => setCompare('all')}
+        >
+          Whole change
+        </button>
+        <button
+          className={compare === 'unviewed' ? 'on' : ''}
+          aria-pressed={compare === 'unviewed'}
+          data-testid="compare-unviewed"
+          title="Each file shows only what changed after the commits you viewed"
+          onClick={() => setCompare('unviewed')}
+        >
+          Since viewed
+        </button>
+      </span>
+    </div>
+  )
   return (
     <div className="difftab" data-testid="diff-tab">
       <div ref={layoutRef} className={dragging ? 'difflayout dragging' : 'difflayout'} style={{ '--tree-width': `${treeWidth}px` } as React.CSSProperties}>
@@ -1210,6 +1236,40 @@ export function DiffTab(props: {
         )}
 
         <section className="rightcard">
+          <div className="diffbar" data-testid="review-bar">
+            {view !== 'summarised' && compareGroup}
+            {view !== 'summarised' && <span className="barsep" aria-hidden="true" />}
+            {view !== 'summarised' && layoutGroup}
+            <span className="muted small grow barnote" title={unmarked ?? undefined} data-testid="review-bar-text">
+              {unmarked ??
+                (draftCount > 0
+                  ? `${draftCount} ${draftCount === 1 ? 'draft' : 'drafts'} not posted yet. Post or delete each one.`
+                  : 'Hover a line and press + to comment. A comment is posted at once.')}
+            </span>
+            <span className="barsep" aria-hidden="true" />
+            <button data-testid="prev-file" disabled={visible.length < 2 || view === 'summarised'} onClick={() => move(-1)}>
+              Previous <kbd>p</kbd>
+            </button>
+            <button data-testid="next-file" disabled={visible.length < 2 || view === 'summarised'} onClick={() => move(1)}>
+              Next <kbd>n</kbd>
+            </button>
+            <button data-testid="prev-comment" onClick={() => walk(-1)}>
+              ↑ Comment <kbd> </kbd>
+            </button>
+            <button data-testid="next-comment" onClick={() => walk(1)}>
+              ↓ Comment <kbd>c</kbd>
+            </button>
+            <span className="barsep" aria-hidden="true" />
+            <button
+              className="primary"
+              data-testid="open-submit"
+              disabled={canReview.length === 0}
+              title={canReview.length === 0 ? 'No open change by someone else' : undefined}
+              onClick={() => setSubmitOpen(true)}
+            >
+              Submit review
+            </button>
+          </div>
           {finding > 0 && view !== 'summarised' && <FindBar root={findRoot} focusToken={finding} onClose={() => setFinding(0)} />}
           <div className="rightscroll">
             {view === 'summarised' ? (
@@ -1238,12 +1298,12 @@ export function DiffTab(props: {
                         viewed={viewed.has(e.id)}
                         onViewed={(on) => toggleViewed([e], on)}
                         focusLine={e.id === current?.id ? focusLine : null}
-                        controls={i === 0 ? diffControls : undefined}
                         layout={layout}
                         wrap={wrap}
                         context={context}
                         commentFilter={commentFilter}
                         commit={commitSel?.id === e.id ? commitSel.sha : null}
+                        unviewedOnly={compare === 'unviewed'}
                         onCommit={(sha) => setCommitSel(sha ? { id: e.id, sha } : null)}
                       />
                     </LazyFile>
@@ -1258,12 +1318,12 @@ export function DiffTab(props: {
                     viewed={viewed.has(current.id)}
                     onViewed={(on) => toggleViewed([current], on)}
                     focusLine={focusLine}
-                    controls={diffControls}
                     layout={layout}
                     wrap={wrap}
                     context={context}
                     commentFilter={commentFilter}
                     commit={commit}
+                    unviewedOnly={compare === 'unviewed'}
                     onCommit={(sha) => setCommitSel(sha && current ? { id: current.id, sha } : null)}
                   />
                 ) : (
@@ -1273,35 +1333,6 @@ export function DiffTab(props: {
                 )}
               </div>
             )}
-          </div>
-          <div className="reviewbar" data-testid="review-bar">
-            <span className="muted small grow" data-testid="review-bar-text">
-              {unmarked ??
-                (draftCount > 0
-                  ? `${draftCount} ${draftCount === 1 ? 'draft' : 'drafts'} not posted yet. Post or delete each one.`
-                  : 'Hover a line and press + to comment. A comment is posted at once.')}
-            </span>
-            <button data-testid="prev-file" disabled={visible.length < 2 || view === 'summarised'} onClick={() => move(-1)}>
-              Previous <kbd>p</kbd>
-            </button>
-            <button data-testid="next-file" disabled={visible.length < 2 || view === 'summarised'} onClick={() => move(1)}>
-              Next <kbd>n</kbd>
-            </button>
-            <button data-testid="prev-comment" onClick={() => walk(-1)}>
-              ↑ Comment <kbd> </kbd>
-            </button>
-            <button data-testid="next-comment" onClick={() => walk(1)}>
-              ↓ Comment <kbd>c</kbd>
-            </button>
-            <button
-              className="primary"
-              data-testid="open-submit"
-              disabled={canReview.length === 0}
-              title={canReview.length === 0 ? 'No open change by someone else' : undefined}
-              onClick={() => setSubmitOpen(true)}
-            >
-              Submit review
-            </button>
           </div>
         </section>
       </div>
@@ -1357,7 +1388,6 @@ function FileBody(props: {
   onViewed: (on: boolean) => void
   focusLine: number | null
   /** The Diff view group. The first file of the panel shows it in its header, so the panel has one header only. */
-  controls?: React.ReactNode
   layout: LayoutName
   /** Long lines wrap onto the next row, and a marker shows on each wrapped row. */
   wrap: boolean
@@ -1367,6 +1397,8 @@ function FileBody(props: {
   /** The commit whose change to the file is shown, or null for HEAD. */
   commit: string | null
   onCommit(sha: string | null): void
+  /** Compare unviewed: with some commits viewed, show only what the commits after them changed. */
+  unviewedOnly: boolean
 }): React.JSX.Element {
   const r = useReview()
   const { entry, level } = props
@@ -1394,8 +1426,32 @@ function FileBody(props: {
     }
   }, [commit]) // eslint-disable-line react-hooks/exhaustive-deps
   const commitReady = commit !== null && atCommit?.sha === commit && atCommit.file !== null
-  // The file as the chosen commit changed it, or the whole change at HEAD
-  const file = commitReady ? atCommit.file! : entry.file
+  // Compare unviewed: the viewed commits at the start are left out, and the file shows what the commits after them changed.
+  // This needs a viewed commit before the first unviewed one. With none viewed, or all of them, the whole change shows.
+  const since = useMemo(() => {
+    if (!props.unviewedOnly || commit !== null || props.viewed || !entry.mrKey || commits.length < 2) return null
+    const first = commits.findIndex((c) => !r.viewed.has(commitKey(entry.file.path, c.mark ?? c.sha)))
+    return first > 0 ? { from: commits[first - 1].sha, to: commits[commits.length - 1].sha, count: commits.length - first } : null
+  }, [props.unviewedOnly, commit, props.viewed, entry.mrKey, entry.file.path, commits, r.viewed])
+  const [sinceFile, setSinceFile] = useState<{ key: string; file: FileObject | null } | null>(null)
+  const sinceKey = since ? `${entry.id}|${since.from}|${since.to}` : ''
+  useEffect(() => {
+    if (!since || !entry.mrKey) return
+    let live = true
+    void api.commits
+      .file({ slug: r.slug, mr: entry.mrKey, path: entry.file.path, oldPath: entry.file.oldPath, sha: since.to, from: since.from })
+      .then((res) => {
+        if (live) setSinceFile({ key: sinceKey, file: res.ok ? res.value : null })
+      })
+    return () => {
+      live = false
+    }
+  }, [sinceKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const sinceReady = since !== null && sinceFile?.key === sinceKey && sinceFile.file !== null
+  // The lines of a partial diff are not the lines of HEAD, where comments go
+  const partial = commit !== null || sinceReady
+  // The file as the chosen commit changed it, the unviewed commits changed it, or the whole change at HEAD
+  const file = commitReady ? atCommit.file! : sinceReady ? sinceFile.file! : entry.file
   const lv = file.levels[level]
   // The characters that really changed in a removed line and the added line that replaces it, found for each pair of a run
   const intraMap = useMemo(() => intraMapOf(lv.hunks), [lv])
@@ -1518,7 +1574,7 @@ function FileBody(props: {
   else {
     /** The rows under a line: its line chat, its comment form, its threads and its drafts. */
     const extraRows = (l: LineObj, id: string, span: number): React.ReactNode[] => {
-      if (commit) return [] // the lines of one commit are not the lines of HEAD, where comments go
+      if (partial) return [] // the lines of one commit are not the lines of HEAD, where comments go
       const target = targetOf(l)
       const t = target && target !== 'choose' ? target : null
       // Threads show on a merged change too, where the line takes no new comment
@@ -1613,7 +1669,7 @@ function FileBody(props: {
 
     /** The buttons at the start of a line: comment, and ask the AI. A merged change shows a stripe in place of the comment button. */
     const gutter = (l: LineObj, id: string): React.ReactNode => {
-      if (commit) return null
+      if (partial) return null
       const target = targetOf(l)
       return (
         <>
@@ -1878,7 +1934,6 @@ function FileBody(props: {
           )}
           <SyntaxNotice notice={hl.notice} />
           <span className="grow" />
-          {props.controls}
         </div>
       </div>
       {commit && (
@@ -1886,6 +1941,12 @@ function FileBody(props: {
           {atCommit?.sha === commit && atCommit.error
             ? atCommit.error
             : `Only the change of ${commitName(commit) === 'uncommitted' ? 'the uncommitted work' : `commit ${commitName(commit)}`} to this file. Choose HEAD to comment: comments go on HEAD.`}
+        </div>
+      )}
+      {sinceReady && since && (
+        <div className="banner warn commitbanner" data-testid="since-banner">
+          Since viewed: only what {since.count === 1 ? 'the last commit' : `the last ${since.count} commits`} changed in this file, after the commits you
+          viewed. Switch to Whole change to see the whole change and to comment: comments go on HEAD.
         </div>
       )}
       {!commit && (wholeFile.length > 0 || wholeFileDrafts.length > 0) && (

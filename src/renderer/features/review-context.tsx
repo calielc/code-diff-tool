@@ -73,6 +73,11 @@ export const useReview = (): ReviewCtx => {
 /** The review context, or null on a screen that has no review, such as the home lists. */
 export const useOptionalReview = (): ReviewCtx | null => useContext(Ctx)
 
+/** True when the window is visible and has focus, so the user can see the screen. */
+function isOnScreen(): boolean {
+  return document.visibilityState === 'visible' && document.hasFocus()
+}
+
 export function ReviewProvider(props: { slug: string; result: BuildResult; onReload: () => void; children: React.ReactNode }): React.JSX.Element {
   const { slug } = props
   const [data, setData] = useState<BuildResult>(props.result)
@@ -274,6 +279,22 @@ export function ReviewProvider(props: { slug: string; result: BuildResult; onRel
 
   const updateMr = useCallback((key: string, fn: (m: BuiltMr) => BuiltMr) => setData((d) => ({ ...d, mrs: d.mrs.map((m) => (m.key === key ? fn(m) : m)) })), [])
 
+  const pendingChange = useRef(false)
+  const { onReload } = props
+  useEffect(() => {
+    const back = (): void => {
+      if (!pendingChange.current || !isOnScreen()) return
+      pendingChange.current = false
+      onReload()
+    }
+    window.addEventListener('focus', back)
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      window.removeEventListener('focus', back)
+      document.removeEventListener('visibilitychange', back)
+    }
+  }, [onReload])
+
   // The watcher starts after the build, with the head commit of each change (file 05 section 7.1).
   useEffect(() => {
     const heads = Object.fromEntries(props.result.mrs.filter((m) => !m.noDiff).map((m) => [m.key, m.snapshot.info.diffRefs.head]))
@@ -281,8 +302,11 @@ export function ReviewProvider(props: { slug: string; result: BuildResult; onRel
     const off = api.watch.onEvent((msg) => {
       if (msg.slug !== slug) return
       const e: WatchEvent = msg.event
-      if (e.type === 'changed') setBanner(e.mrs)
-      else if (e.type === 'status')
+      if (e.type === 'changed') {
+        // Away from the screen there is nobody to read a banner. The change waits and the page reloads when the window is back.
+        if (isOnScreen()) setBanner(e.mrs)
+        else pendingChange.current = true
+      } else if (e.type === 'status')
         updateMr(e.mr, (m) => ({ ...m, snapshot: { ...m.snapshot, info: { ...m.snapshot.info, state: e.status.state, draft: e.status.draft } } }))
       else if (e.type === 'approvals') {
         updateMr(e.mr, (m) => ({ ...m, snapshot: { ...m.snapshot, approvals: e.approvals } }))

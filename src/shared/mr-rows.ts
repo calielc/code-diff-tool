@@ -1,5 +1,6 @@
 // One row of the shared MR/PR table and the pure rules that group, filter, sort and count the rows.
 import type { MineItem } from './my-changes'
+import { UPDATE_BUCKETS, updateBucket, type UpdateBucket } from './update-bucket'
 import { mrStateKey, mrVisible, type MrFilters, type MrStateKey } from './mr-table'
 import { parseChangeUrl, type ChangeSnapshot, type ChangeState, type Person } from './provider'
 
@@ -54,25 +55,7 @@ export interface RowGroup {
   children?: RowGroup[]
 }
 
-/** The age groups of the mode `updated`, newest first. */
-export const UPDATE_BUCKETS = [
-  ['today', 'Today'],
-  ['days', 'Past few days'],
-  ['weeks', 'Past few weeks'],
-  ['months', 'Months ago']
-] as const
-export type UpdateBucket = (typeof UPDATE_BUCKETS)[number][0]
-
-/** The age group of an update time. Today is the same calendar day. Past few days is up to 7 days ago, past few weeks up to 30 days, and the rest is months ago. An unreadable time counts as months ago. */
-export function updateBucket(updatedAt: string, now: number = Date.now()): UpdateBucket {
-  const dayStart = (t: number): number => new Date(new Date(t).setHours(0, 0, 0, 0)).getTime()
-  const time = Date.parse(updatedAt)
-  if (Number.isNaN(time)) return 'months'
-  const days = Math.round((dayStart(now) - dayStart(time)) / 86_400_000)
-  if (days <= 0) return 'today'
-  if (days <= 7) return 'days'
-  return days <= 30 ? 'weeks' : 'months'
-}
+export { UPDATE_BUCKETS, updateBucket, type UpdateBucket }
 
 const STATE_ORDER: MrStateKey[] = ['draft', 'opened', 'merged', 'closed']
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
@@ -214,7 +197,7 @@ export function groupRows(
       const result = compare(a, b)
       return result !== 0 ? result : Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || textOrder(a.id, b.id)
     })
-  const shown = rows.filter((r) => mrVisible({ state: r.state, draft: r.draft, ...rowApprovalFacts(r) }, filters))
+  const shown = rows.filter((r) => mrVisible({ state: r.state, draft: r.draft, updatedAt: r.updatedAt, ...rowApprovalFacts(r) }, filters, now))
   if (mode === 'none') return [{ key: null, label: null, state: null, rows: order(shown) }]
   if (mode === 'state')
     return STATE_ORDER.map((state) => ({

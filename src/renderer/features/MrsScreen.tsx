@@ -1,6 +1,17 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { reviewLabel, reviewLabelTip, type BuildResult } from '@shared/review'
-import { DEFAULT_MR_FILTERS, DEFAULT_MR_SORT, approveAllCandidates, mrStateKey, mrVisible, SORT_KEYS, type MrSortKey } from '@shared/mr-table'
+import {
+  DEFAULT_MR_FILTERS,
+  DEFAULT_MR_SORT,
+  DEFAULT_UPDATED_FILTER,
+  type MrFilters,
+  updatedFilterKey,
+  approveAllCandidates,
+  mrStateKey,
+  mrVisible,
+  SORT_KEYS,
+  type MrSortKey
+} from '@shared/mr-table'
 import { rowApprovalFacts, rowFromSnapshot, stateCounts, type RowGroupMode } from '@shared/mr-rows'
 import { parseBool, parseChoice, parseFlags, parseGroupModes, parseList, parseSort, sortToPref } from '@shared/view-prefs'
 import { api } from '../api'
@@ -145,9 +156,13 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
     const next = mrSort?.key !== key ? { key, dir: 'asc' as const } : mrSort.dir === 'asc' ? { key, dir: 'desc' as const } : null
     setMrSort(next)
   }
-  const [filters, setFilters] = usePref(scope, 'mrFilters', (v) => {
+  const [filters, setFilters] = usePref(scope, 'mrFilters', (v): MrFilters => {
     const saved = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>
-    return { states: parseFlags(saved['states'], DEFAULT_MR_FILTERS.states), approvals: parseFlags(saved['approvals'], DEFAULT_MR_FILTERS.approvals) }
+    return {
+      states: parseFlags(saved['states'], DEFAULT_MR_FILTERS.states),
+      approvals: parseFlags(saved['approvals'], DEFAULT_MR_FILTERS.approvals),
+      updated: parseFlags(saved['updated'], DEFAULT_UPDATED_FILTER)
+    }
   })
   const [groupModes, setGroupModes] = usePref(scope, 'mrGroup', (v) => parseGroupModes(v, GROUP_MODES, []))
   const [collapsed, setCollapsed] = usePref(
@@ -199,7 +214,7 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
       people: r.people
     }))
   const stateCount = stateCounts(rows)
-  const hiddenCount = rows.filter((x) => !mrVisible({ state: x.state, draft: x.draft, ...rowApprovalFacts(x) }, filters)).length
+  const hiddenCount = rows.filter((x) => !mrVisible({ state: x.state, draft: x.draft, updatedAt: x.updatedAt, ...rowApprovalFacts(x) }, filters)).length
   const canApproveCount = rows.filter((x) => x.state === 'opened' && x.snapshot!.approvals.userCanApprove).length
   const approveAllNow = approveAllCandidates(
     rows.map((x) => ({
@@ -217,7 +232,7 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
   const visibleKey = useCallback(
     (key: string): boolean => {
       const m = rows.find((x) => x.id === key)
-      return !m || mrVisible({ state: m.state, draft: m.draft, ...rowApprovalFacts(m) }, filters)
+      return !m || mrVisible({ state: m.state, draft: m.draft, updatedAt: m.updatedAt, ...rowApprovalFacts(m) }, filters)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data, filters]
@@ -266,7 +281,8 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
       const pill = facts.approverCount === 0 ? 'notApproved' : facts.approvedByMe ? 'approvedByMe' : 'approvedByOthers'
       setFilters({
         states: { ...filters.states, [mrStateKey(info)]: true },
-        approvals: { ...filters.approvals, [pill]: true }
+        approvals: { ...filters.approvals, [pill]: true },
+        updated: { ...DEFAULT_UPDATED_FILTER, ...filters.updated, [updatedFilterKey(info.updatedAt)]: true }
       })
     }
     setTab('diff')

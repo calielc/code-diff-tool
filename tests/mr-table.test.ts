@@ -9,6 +9,7 @@ import {
   mrSortValue,
   mrStateKey,
   mrVisible,
+  updatedFilterKey,
   parseStoredMrSort,
   pipelineRank,
   pipelineStages,
@@ -409,7 +410,8 @@ describe('mrStateKey and mrVisible', () => {
     // Assert
     expect(DEFAULT_MR_FILTERS).toEqual({
       states: { draft: true, opened: true, merged: true, closed: false },
-      approvals: { approvedByMe: true, approvedByOthers: true, notApproved: true }
+      approvals: { approvedByMe: true, approvedByOthers: true, notApproved: true },
+      updated: { today: true, days: true, older: true }
     })
   })
 
@@ -1018,5 +1020,33 @@ describe('stateActions', () => {
 
     // Assert
     expect(JSON.stringify(i)).toBe(before)
+  })
+})
+
+describe('the Updated filter', () => {
+  const now = new Date(2026, 11, 15, 12).getTime()
+  const daysAgo = (n: number): string => new Date(now - n * 86_400_000).toISOString()
+  const base = { state: 'opened' as const, draft: false, approverCount: 0 }
+  const only = (key: 'today' | 'days' | 'older'): MrFilters => ({
+    ...DEFAULT_MR_FILTERS,
+    updated: { today: key === 'today', days: key === 'days', older: key === 'older' }
+  })
+
+  it('puts the past few weeks and months ago in Everything else', () => {
+    expect(['0', '1.4', '3', '20', '90'].map((d) => updatedFilterKey(daysAgo(Number(d)), now))).toEqual(['today', 'today', 'days', 'older', 'older'])
+  })
+
+  it('shows a change only when the pill of its age is on', () => {
+    const rows = [0, 3, 20].map((d) => ({ ...base, updatedAt: daysAgo(d) }))
+    expect(rows.map((r) => mrVisible(r, only('today'), now))).toEqual([true, false, false])
+    expect(rows.map((r) => mrVisible(r, only('days'), now))).toEqual([false, true, false])
+    expect(rows.map((r) => mrVisible(r, only('older'), now))).toEqual([false, false, true])
+  })
+
+  it('filters nothing with every pill off, with no saved pills, or with no update time', () => {
+    const old = { ...base, updatedAt: daysAgo(90) }
+    expect(mrVisible(old, { ...DEFAULT_MR_FILTERS, updated: { today: false, days: false, older: false } }, now)).toBe(true)
+    expect(mrVisible(old, { states: DEFAULT_MR_FILTERS.states, approvals: DEFAULT_MR_FILTERS.approvals }, now)).toBe(true)
+    expect(mrVisible(base, only('today'), now)).toBe(true)
   })
 })

@@ -55,7 +55,7 @@ export const MAX_AI_SECTIONS = MAX_SECTIONS_TOTAL - 1
 export const LIMITS = { title: 120, text: 1200, summary: 1200, sections: MAX_AI_SECTIONS, snippets: 12, snippetLines: 120, mirrors: 30 }
 
 /** The version of the prompt and of the rules of the page. A saved page that was written with another version is written again. */
-export const SECTIONS_PROMPT_VERSION = 4
+export const SECTIONS_PROMPT_VERSION = 5
 
 /** The id and the title of the section that the app computes. A written section cannot use them. */
 export const REST_ID = 'everything-else'
@@ -484,6 +484,7 @@ export const SECTIONS_PROMPT = [
   '- Order: the core of the change first, which is the point that the rest depends on. Then the points that support it. Among points of the same order, the riskier one comes first. The order is the reading order.',
   '- A snippet shows lines of one changed file, as a small excerpt. Choose tight ranges: only the lines that carry the point, which are the changed lines and at most a line or two of context. Never take a whole function, class or file, unless every line of it changed. Prefer two small snippets over one big one. A range that is much wider than the changes it holds is refused.',
   '- Never guess a line number and never count lines yourself. Open the `.diff` file of the file in your working folder (`mrN/<path>.diff`, named in `index.md`) and copy the numbers from it. Each line of it reads `<t> <old> <new> | <text>`, and `t` is `+` for an added line, `-` for a removed line and a space for an unchanged line. `lines` are numbers of the `new` column, and the range must hold at least one `+` line. For removed code with no replacement use `"side": "old"`, the numbers of the `old` column, and a range that holds a `-` line. `mr` is the MR key from `index.md`, exactly as written, and `path` is the path of the file, exactly as written. A snippet holds at most 120 lines. A section has 1 to 12 snippets, and the same lines may appear in two sections when both need them.',
+  '- Leave out every change request that is merged or closed. Nothing of it is left to review, so no section, snippet or mirror may name it.',
   '- Every claim comes from the diff or from code that you opened. Leave out what you cannot back with a file and a line.',
   '- Plain English, short sentences, active voice. Write each paragraph as one block of text, with no list and no heading.'
 ].join('\n')
@@ -493,7 +494,7 @@ export function sectionFactsOf(
   mrs: {
     key: string
     noDiff: boolean
-    snapshot: { info: { diffRefs: { head: string } } }
+    snapshot: { info: { diffRefs: { head: string }; state?: string } }
     files: {
       path: string
       status?: 'A' | 'M' | 'D' | 'R'
@@ -507,7 +508,8 @@ export function sectionFactsOf(
   const heads = new Map<string, string>()
   for (const m of mrs) {
     heads.set(m.key, m.snapshot.info.diffRefs.head)
-    if (m.noDiff) continue // a closed change has no diff and no files
+    // A closed change has no diff. A merged change is done, so nothing of it is left to review. Neither has a place on the page.
+    if (m.noDiff || m.snapshot.info.state === 'merged' || m.snapshot.info.state === 'closed') continue
     filesByMr.set(
       m.key,
       m.files.map((f) => f.path)

@@ -6,7 +6,8 @@ import type { LaunchRequest } from './launch'
 import type { MineResult, MineScope } from './my-changes'
 import type { ChangeCommits, CommitInfo } from './commits'
 import type { LocalRepoInfo } from './local'
-import type { FileObject } from './diff'
+import type { FileObject, FileStatus } from './diff'
+import type { ImageDiffData } from './image-diff'
 import type { AiStateView } from './ai'
 import type { PendingComment, SubmitInput, ThreadsAnswer, UrlSubmitInput } from './comments'
 import type { WatchMessage } from './watch'
@@ -213,6 +214,10 @@ export interface CodeDiffApi {
     file(a: { slug: string; mr: string; path: string; oldPath: string; sha: string; from?: string }): Promise<Result<FileObject>>
     /** The commits of a change, and for each file the commits that touch it, from one read of the history. */
     byFile(a: { slug: string; mr: string }): Promise<Result<ChangeCommits>>
+  }
+  images: {
+    /** The old and the new picture of a file of a change, as data URLs. With `sha`, the picture as that commit changed it, or with `from`, as the commits after `from` up to `sha` changed it. */
+    read(a: { slug: string; mr: string; path: string; oldPath: string; status: FileStatus; sha?: string; from?: string }): Promise<Result<ImageDiffData>>
   }
   launch: {
     /** The request from outside the app that is waiting, if any. Taking it clears it. */

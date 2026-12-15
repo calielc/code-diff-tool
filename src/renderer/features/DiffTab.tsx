@@ -32,8 +32,11 @@ import { parseBool, parseChoice, parseChoices, parseText } from '@shared/view-pr
 import { api } from '../api'
 import { GLOBAL, reviewScope, usePref } from '../prefs'
 import { nav, useNavField } from '../nav'
-import { CONTEXT_CHOICES, parseContext, withContext, type ContextSetting } from '@shared/context'
+import { parseContext, withContext, type ContextSetting } from '@shared/context'
+import { IMAGE_VIEWS, previewMime, type ImageView } from '@shared/image-diff'
+import { ViewControls, type LayoutName } from './ViewControls'
 import { Code, SyntaxNotice } from '../highlight/Code'
+import { ImageDiff } from './ImageDiff'
 import { FindBar } from './FindBar'
 import { useFileHighlight } from '../highlight/useFileHighlight'
 import { useReview } from './review-context'
@@ -47,7 +50,6 @@ import { LineChat } from './LineChat'
 import { CommentForm, ConversationBox, DraftCard, ThreadCard } from './ThreadViews'
 
 type ViewName = 'mr' | 'combined' | 'summarised'
-type LayoutName = 'inline' | 'side' | 'full'
 
 const STATE_CHIP: Record<string, string> = { merged: 'Merged · read-only', closed: 'Closed · read-only', opened: 'Open', locked: 'Locked' }
 const dirOf = (p: string): string => (p.includes('/') ? p.slice(0, p.lastIndexOf('/') + 1) : '')
@@ -273,23 +275,7 @@ export function DiffTab(props: {
   // Wrap long lines: a line that is wider than the panel continues on the next row, with a marker, so there is no sideways scroll.
   const [compare, setCompare] = usePref<'all' | 'unviewed'>(GLOBAL, 'compare', (v) => parseChoice(v, ['all', 'unviewed'], 'all'))
   const [wrap, setWrap] = usePref(GLOBAL, 'wrap', (v) => parseBool(v, false))
-  const [contextOpen, setContextOpen] = useState(false)
-  const contextRef = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    if (!contextOpen) return
-    const away = (e: PointerEvent): void => {
-      if (!contextRef.current?.contains(e.target as Node)) setContextOpen(false)
-    }
-    const esc = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setContextOpen(false)
-    }
-    document.addEventListener('pointerdown', away)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('pointerdown', away)
-      document.removeEventListener('keydown', esc)
-    }
-  }, [contextOpen])
+  const [imageView, setImageView] = usePref<ImageView>(GLOBAL, 'imageView', (v) => parseChoice(v, IMAGE_VIEWS, 'side'))
   // The Files, Types and Comments filters narrow the files only when a button is on. With none on, every file shows.
   const toList = (v: Set<string>): string[] => [...v]
   const [statuses, setStatuses] = usePref(scope, key('statuses'), (v) => new Set(parseChoices(v, ['A', 'M', 'D'] as const)), toList)
@@ -864,13 +850,24 @@ export function DiffTab(props: {
     const pick = dir > 0 ? cards.find((c) => c.y > 60) : [...cards].reverse().find((c) => c.y < -10)
     pick?.el.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }, [])
+  // Ctrl+Down and Ctrl+Up go to the next and the prior comment. Nothing else uses them, and a text box keeps them for its caret.
+  useEffect(() => {
+    const on = (e: KeyboardEvent): void => {
+      const t = e.target as HTMLElement | null
+      if (view === 'summarised' || !e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
+      if (t?.closest('input, textarea, select, [contenteditable]')) return
+      e.preventDefault()
+      walk(e.key === 'ArrowDown' ? 1 : -1)
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [walk, view])
   useEffect(() => {
     const on = (e: KeyboardEvent): void => {
       const t = e.target as HTMLElement | null
       if (view === 'summarised' || e.ctrlKey || e.metaKey || e.altKey || t?.closest('input, textarea, select, [contenteditable]')) return
       if (e.key === 'p') move(-1)
       else if (e.key === 'n') move(1)
-      else if (e.key === 'c') walk(1)
       else if (e.key === 'v' && current && commit) {
         // With a commit chosen, v marks that commit only, and stays on it
         setViewed((o) => new Set(o).add(commitKey(current.file.path, markSha(current.mrKey ?? '', current.file.path, commit))))
@@ -911,76 +908,9 @@ export function DiffTab(props: {
       </span>
     </div>
   )
+  // Diff view and the lines of context are in the header of each file, because they depend on its type.
   const layoutGroup = (
-    <div className="fgroup" role="group" aria-label="Diff view">
-      <span className="glabel">Diff view</span>
-      <span className="seg">
-        {(
-          [
-            ['inline', 'Inline'],
-            ['side', 'Split'],
-            ['full', 'Final']
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            className={layout === id ? 'on' : ''}
-            data-testid={'layout-' + id}
-            title={id === 'full' ? 'The new file as it will look, from its first line to its last' : undefined}
-            onClick={() => setLayout(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </span>
-      {layout !== 'full' && (
-        <span className="ctxwrap" ref={contextRef}>
-          <button
-            className={contextOpen ? 'ctxbtn on' : 'ctxbtn'}
-            data-testid="context-toggle"
-            aria-haspopup="listbox"
-            aria-expanded={contextOpen}
-            title={`Unchanged lines around a change: ${context === 'all' ? 'all' : context}`}
-            onClick={() => setContextOpen(!contextOpen)}
-          >
-            <span data-testid="context-value">{context === 'all' ? 'All' : context}</span> <span aria-hidden="true">▾</span>
-          </button>
-          {contextOpen && (
-            <div className="ctxmenu" role="listbox" aria-label="Lines of context">
-              <div className="ctxhead">Lines around a change</div>
-              {CONTEXT_CHOICES.map((c) => (
-                <button
-                  key={c}
-                  role="option"
-                  aria-selected={context === c}
-                  className={context === c ? 'on' : ''}
-                  data-testid={'context-' + c}
-                  onClick={() => {
-                    setContext(c)
-                    setContextOpen(false)
-                  }}
-                >
-                  {c === 'all' ? 'All' : c}
-                </button>
-              ))}
-            </div>
-          )}
-        </span>
-      )}
-      <span className="barsep" aria-hidden="true" />
-      <button
-        className={wrap ? 'ctxbtn wrapbtn on' : 'ctxbtn wrapbtn'}
-        data-testid="wrap-toggle"
-        aria-pressed={wrap}
-        title={
-          wrap
-            ? 'Long lines wrap onto the next row, and an arrow marks each wrapped row. Click to scroll sideways instead'
-            : 'Word wrap: show long lines on several rows instead of scrolling sideways'
-        }
-        onClick={() => setWrap(!wrap)}
-      >
-        Word wrap
-      </button>
+    <div className="fgroup" role="group" aria-label="View">
       {toggleExpanded && (
         <button
           className={props.expanded ? 'ctxbtn expandbtn on' : 'ctxbtn expandbtn'}
@@ -1241,23 +1171,21 @@ export function DiffTab(props: {
             {view !== 'summarised' && <span className="barsep" aria-hidden="true" />}
             {view !== 'summarised' && layoutGroup}
             <span className="muted small grow barnote" title={unmarked ?? undefined} data-testid="review-bar-text">
-              {unmarked ??
-                (draftCount > 0
-                  ? `${draftCount} ${draftCount === 1 ? 'draft' : 'drafts'} not posted yet. Post or delete each one.`
-                  : 'Hover a line and press + to comment. A comment is posted at once.')}
+              {unmarked ?? (draftCount > 0 ? `${draftCount} ${draftCount === 1 ? 'draft' : 'drafts'} not posted yet. Post or delete each one.` : '')}
             </span>
             <span className="barsep" aria-hidden="true" />
-            <button data-testid="prev-file" disabled={visible.length < 2 || view === 'summarised'} onClick={() => move(-1)}>
-              Previous <kbd>p</kbd>
+            <button data-testid="prev-file" title="Previous file (p)" disabled={visible.length < 2 || view === 'summarised'} onClick={() => move(-1)}>
+              Previous
             </button>
-            <button data-testid="next-file" disabled={visible.length < 2 || view === 'summarised'} onClick={() => move(1)}>
-              Next <kbd>n</kbd>
+            <button data-testid="next-file" title="Next file (n)" disabled={visible.length < 2 || view === 'summarised'} onClick={() => move(1)}>
+              Next
             </button>
-            <button data-testid="prev-comment" onClick={() => walk(-1)}>
-              ↑ Comment <kbd> </kbd>
+            <span className="barsep" aria-hidden="true" />
+            <button data-testid="prev-comment" title="Previous comment (Ctrl+Up)" onClick={() => walk(-1)}>
+              ↑ Comment
             </button>
-            <button data-testid="next-comment" onClick={() => walk(1)}>
-              ↓ Comment <kbd>c</kbd>
+            <button data-testid="next-comment" title="Next comment (Ctrl+Down)" onClick={() => walk(1)}>
+              ↓ Comment
             </button>
             <span className="barsep" aria-hidden="true" />
             <button
@@ -1299,8 +1227,13 @@ export function DiffTab(props: {
                         onViewed={(on) => toggleViewed([e], on)}
                         focusLine={e.id === current?.id ? focusLine : null}
                         layout={layout}
+                        onLayout={setLayout}
+                        imageView={imageView}
+                        onImageView={setImageView}
                         wrap={wrap}
+                        onWrap={setWrap}
                         context={context}
+                        onContext={setContext}
                         commentFilter={commentFilter}
                         commit={commitSel?.id === e.id ? commitSel.sha : null}
                         unviewedOnly={compare === 'unviewed'}
@@ -1319,8 +1252,13 @@ export function DiffTab(props: {
                     onViewed={(on) => toggleViewed([current], on)}
                     focusLine={focusLine}
                     layout={layout}
+                    onLayout={setLayout}
+                    imageView={imageView}
+                    onImageView={setImageView}
                     wrap={wrap}
+                    onWrap={setWrap}
                     context={context}
+                    onContext={setContext}
                     commentFilter={commentFilter}
                     commit={commit}
                     unviewedOnly={compare === 'unviewed'}
@@ -1387,11 +1325,17 @@ function FileBody(props: {
   viewed: boolean
   onViewed: (on: boolean) => void
   focusLine: number | null
-  /** The Diff view group. The first file of the panel shows it in its header, so the panel has one header only. */
+  /** How the file shows. Each file header has the choices that fit the type of the file. */
   layout: LayoutName
+  onLayout(l: LayoutName): void
+  /** How a changed picture shows. */
+  imageView: ImageView
+  onImageView(v: ImageView): void
   /** Long lines wrap onto the next row, and a marker shows on each wrapped row. */
   wrap: boolean
+  onWrap(w: boolean): void
   context: ContextSetting
+  onContext(c: ContextSetting): void
   /** Which threads show: open ones, resolved ones, or all when it is empty. */
   commentFilter: Set<CommentKind>
   /** The commit whose change to the file is shown, or null for HEAD. */
@@ -1563,7 +1507,22 @@ function FileBody(props: {
   const stacked = !entry.mrKey && entry.touchedBy.length > 0
   const header = `${STATUS_WORD[file.status]}${file.status === 'R' ? ` · renamed from ${file.oldPath}` : ''} · ${entry.mrKey ? `!${iidOf(entry.mrKey)} · ${entry.repo}` : entry.scope}`
   let body: React.ReactNode
-  if (file.binary) body = <p className="note">Binary file, no text diff.</p>
+  const pictureMr = entry.mrKey ?? entry.chatMr
+  const isPicture = file.binary && previewMime(file.path) !== null && !!pictureMr
+  if (isPicture) {
+    body = (
+      <ImageDiff
+        slug={r.slug}
+        mr={pictureMr}
+        path={file.path}
+        oldPath={file.oldPath}
+        status={file.status}
+        view={props.imageView}
+        sha={commit ?? (sinceReady && since ? since.to : null)}
+        from={commit === null && sinceReady && since ? since.from : undefined}
+      />
+    )
+  } else if (file.binary) body = <p className="note">Binary file, no text diff.</p>
   else if (file.generated && !props.generatedShown) {
     body = (
       <p className="note">
@@ -1934,6 +1893,19 @@ function FileBody(props: {
           )}
           <SyntaxNotice notice={hl.notice} />
           <span className="grow" />
+          {isPicture ? (
+            <ViewControls kind="image" view={props.imageView} onView={props.onImageView} />
+          ) : file.binary ? null : ( // a binary file with no preview has no lines, so no view choice applies
+            <ViewControls
+              kind="text"
+              layout={props.layout}
+              onLayout={props.onLayout}
+              context={props.context}
+              onContext={props.onContext}
+              wrap={props.wrap}
+              onWrap={props.onWrap}
+            />
+          )}
         </div>
       </div>
       {commit && (

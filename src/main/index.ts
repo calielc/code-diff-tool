@@ -11,6 +11,7 @@ import { registerReviewHandlers } from './ipc/reviews'
 import { registerSectionsHandlers } from './ipc/sections'
 import { registerAiHandlers } from './ipc/ai'
 import { registerCommitHandlers } from './ipc/commits'
+import { registerImageHandlers } from './ipc/images'
 import { currentTheme, registerThemeHandlers, setTheme } from './ipc/theme'
 import { prefetchMine } from './services/mine-prefetch'
 import { registerPrefsHandlers } from './ipc/prefs'
@@ -109,6 +110,7 @@ if (!app.requestSingleInstanceLock()) {
     registerSectionsHandlers()
     registerAiHandlers()
     registerCommitHandlers()
+    registerImageHandlers()
     registerLaunchHandlers()
     registerChangesHandlers()
     prefetchMine()

@@ -750,7 +750,6 @@ table.diff td.ln:first-child {
   white-space: nowrap;
 }
 .filetree {
-  container-type: inline-size;
 }
 @container (max-width: 260px) {
   .trow .statechip {
@@ -2845,25 +2844,34 @@ tr.minegroup.subgroup td {
   padding: 0 2px;
 }
 
-/* One bar over the diff: Compare, Diff view, Word wrap, Expand, the file and comment buttons and Submit review */
+/* One bar over the diff: Compare, Expand, the file and comment buttons and Submit review */
 .diffbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px 14px;
+  gap: 6px 10px;
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
   margin: 0;
+  /* Scroll sideways when the buttons do not fit. The bar keeps its height, because a flex column would shrink a box that scrolls. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex: none;
+  scrollbar-width: thin;
+}
+.diffbar > * {
+  flex-shrink: 0;
 }
 .diffbar button {
   font-weight: 500;
+  white-space: nowrap;
 }
 .diffbar button.primary {
   font-weight: 600;
 }
 .diffbar .barnote {
-  flex: 1 1 140px;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

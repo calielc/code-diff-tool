@@ -39,7 +39,7 @@ The app is not affiliated with Anthropic, OpenAI, GitLab, GitHub or Atlassian. I
 - Tabs: `1` to `5` pick a tab. Ctrl+Tab and Ctrl+Shift+Tab go to the next and the prior tab.
 - File tree: the arrow keys move through the rows, Left and Right fold and unfold, and `*` unfolds everything below the row.
 - Files: `n` and `p` open the next and the prior file. `v` marks the open file as viewed and goes on to the next file. Shift+V takes the mark away. With a commit chosen, `v` and Shift+V act on that commit only.
-- Comments: `c` goes to the next comment in the open file.
+- Comments: Ctrl+Down goes to the next comment in the open file, and Ctrl+Up to the prior one.
 
 ## Download
 

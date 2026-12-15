@@ -123,6 +123,9 @@ const api: CodeDiffApi = {
     file: (a) => ipcRenderer.invoke(CH.commitsFile, a),
     byFile: (a) => ipcRenderer.invoke(CH.commitsByFile, a)
   },
+  images: {
+    read: (a) => ipcRenderer.invoke(CH.imagesRead, a)
+  },
   launch: {
     take: () => ipcRenderer.invoke(CH.launchTake),
     onNew: (cb) => {

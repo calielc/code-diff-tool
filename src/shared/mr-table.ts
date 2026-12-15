@@ -1,5 +1,6 @@
 // Pure helpers of the Code changes tab (the MR table). Rules: section 4 of the reference spec.
 import { relativeTime } from './relative-time'
+import { updateBucket } from './update-bucket'
 import type { ChangeState, PipelineJob, ReviewerState, Thread } from './provider'
 
 /** What the stack rule needs from one MR. The array order is the review order. */
@@ -154,12 +155,25 @@ export interface MrFilters {
   states: Record<MrStateKey, boolean>
   /** Approved by me and approved by others can both match one change. Not approved is a change that nobody approved. */
   approvals: { approvedByMe: boolean; approvedByOthers: boolean; notApproved: boolean }
+  /** The age of the last update. A file from an older version has none, and that filters nothing. */
+  updated?: Record<UpdatedFilterKey, boolean>
+}
+
+/** The Updated pills. Older is every update that is not today and not in the past few days: the past few weeks and months ago. */
+export type UpdatedFilterKey = 'today' | 'days' | 'older'
+export const UPDATED_FILTER_KEYS: UpdatedFilterKey[] = ['today', 'days', 'older']
+export const DEFAULT_UPDATED_FILTER: Record<UpdatedFilterKey, boolean> = { today: true, days: true, older: true }
+
+export function updatedFilterKey(updatedAt: string, now: number = Date.now()): UpdatedFilterKey {
+  const bucket = updateBucket(updatedAt, now)
+  return bucket === 'today' || bucket === 'days' ? bucket : 'older'
 }
 
 /** Draft, Open and Merged on, Closed off, both approval buttons on. */
 export const DEFAULT_MR_FILTERS: MrFilters = {
   states: { draft: true, opened: true, merged: true, closed: false },
-  approvals: { approvedByMe: true, approvedByOthers: true, notApproved: true }
+  approvals: { approvedByMe: true, approvedByOthers: true, notApproved: true },
+  updated: DEFAULT_UPDATED_FILTER
 }
 
 /** An open draft is draft. A draft that is merged or closed is merged or closed. */
@@ -169,7 +183,11 @@ export function mrStateKey(mr: { state: ChangeState; draft: boolean }): MrStateK
 }
 
 /** A group with every button off filters nothing. `approvedByMe` says that the viewer is one of the approvers, and the others are the rest of them. */
-export function mrVisible(mr: { state: ChangeState; draft: boolean; approverCount: number; approvedByMe?: boolean }, filters: MrFilters): boolean {
+export function mrVisible(
+  mr: { state: ChangeState; draft: boolean; approverCount: number; approvedByMe?: boolean; updatedAt?: string },
+  filters: MrFilters,
+  now: number = Date.now()
+): boolean {
   const states = Object.values(filters.states)
   const stateOk = !states.some(Boolean) || filters.states[mrStateKey(mr)]
   const { approvedByMe, approvedByOthers, notApproved } = filters.approvals
@@ -179,7 +197,9 @@ export function mrVisible(mr: { state: ChangeState; draft: boolean; approverCoun
     !approvedByMe && !approvedByOthers && !notApproved
       ? true
       : (approvedByMe && byMe) || (approvedByOthers && byOthers) || (notApproved && mr.approverCount === 0)
-  return stateOk && approvalOk
+  const updated = filters.updated
+  const updatedOk = !updated || mr.updatedAt === undefined || !Object.values(updated).some(Boolean) || updated[updatedFilterKey(mr.updatedAt, now)]
+  return stateOk && approvalOk && updatedOk
 }
 
 /** The date cell: the time as people say it ("5 minutes ago"), and the full date and time for the tooltip. `now` and `timeZone` are seams: they default to the current time and the time zone of the computer. */

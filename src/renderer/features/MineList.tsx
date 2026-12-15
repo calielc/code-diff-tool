@@ -3,7 +3,7 @@ import { DEFAULT_MINE_APPROVALS, DEFAULT_MINE_STATES, type MineItem, type MineRo
 import { reviewLabelFull, reviewMrKey, type ReviewSummary } from '@shared/review'
 import { parseChangeUrl } from '@shared/provider'
 import { rowFromMine, rowFromSnapshot, type ChangeRow, type ReviewRef, type RowGroupMode } from '@shared/mr-rows'
-import { SORT_KEYS, type MrFilters, type MrSortKey } from '@shared/mr-table'
+import { DEFAULT_UPDATED_FILTER, SORT_KEYS, type MrFilters, type MrSortKey } from '@shared/mr-table'
 import { parseFlags, parseGroupModes, parseList, parseSort } from '@shared/view-prefs'
 import { api } from '../api'
 import { HOME, readPref, savePref } from '../prefs'
@@ -36,7 +36,11 @@ function savedView(role: MineRole): ListView {
     const saved = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
     const filters = (typeof saved['filters'] === 'object' && saved['filters'] !== null ? saved['filters'] : {}) as Record<string, unknown>
     return {
-      filters: { states: parseFlags(filters['states'], DEFAULT_MINE_STATES), approvals: parseFlags(filters['approvals'], DEFAULT_MINE_APPROVALS) },
+      filters: {
+        states: parseFlags(filters['states'], DEFAULT_MINE_STATES),
+        approvals: parseFlags(filters['approvals'], DEFAULT_MINE_APPROVALS),
+        updated: parseFlags(filters['updated'], DEFAULT_UPDATED_FILTER)
+      },
       modes: parseGroupModes(saved['modes'] ?? saved['mode'], GROUP_MODES, ['state']),
       sort: parseSort(saved['sort'], SORT_KEYS, DEFAULT_SORT) ?? DEFAULT_SORT,
       collapsed: new Set(parseList(saved['collapsed']))

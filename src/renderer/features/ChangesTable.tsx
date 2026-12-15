@@ -9,6 +9,10 @@ import {
   pipelineStages,
   stackInfo,
   stateActions,
+  updatedFilterKey,
+  DEFAULT_UPDATED_FILTER,
+  UPDATED_FILTER_KEYS,
+  type UpdatedFilterKey,
   yourReview,
   type MrFilters,
   type MrSortKey,
@@ -20,6 +24,12 @@ import { parseChangeUrl } from '@shared/provider'
 import { branchStatus } from '@shared/review'
 import { api } from '../api'
 import { Avatar } from './ui'
+
+const UPDATED_FILTER_TEXT: Record<UpdatedFilterKey, { label: string; title: string }> = {
+  today: { label: 'Today', title: 'Show or hide the change requests updated in the last 36 hours' },
+  days: { label: 'Past few days', title: 'Show or hide the change requests updated from 36 hours to 7 days ago' },
+  older: { label: 'Everything else', title: 'Show or hide the change requests updated more than 7 days ago' }
+}
 
 export const STATE_TEXT: Record<MrStateKey, string> = { draft: 'Draft', opened: 'Open', merged: 'Merged', closed: 'Closed' }
 
@@ -497,6 +507,10 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
   const counts = stateCounts(rows)
   const anyState = Object.values(filters.states).some(Boolean)
   const approvals = approvalCounts(rows, anyState ? filters.states : { draft: true, opened: true, merged: true, closed: true })
+  const updatedFilter = filters.updated ?? DEFAULT_UPDATED_FILTER
+  const nowMs = Date.now()
+  const updatedCounts: Record<UpdatedFilterKey, number> = { today: 0, days: 0, older: 0 }
+  for (const row of rows) updatedCounts[updatedFilterKey(row.updatedAt, nowMs)]++
   const ctx: CellContext = { stacks, busy: props.busy, errors: props.errors, onAction: props.onAction, onSubmit: props.onSubmit }
   const columnCount = COLUMN_DEFS.length + (props.leading ? 1 : 0) + (props.trailing ? 1 : 0)
 
@@ -538,6 +552,20 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
                 onClick={() => props.onFilters({ ...filters, approvals: { ...filters.approvals, [k]: !filters.approvals[k] } })}
               >
                 {label} <small>{count}</small>
+              </button>
+            ))}
+          </div>
+          <span className="toollabel">Updated</span>
+          <div className="seg toggles" role="group" aria-label="Show change requests by last update" data-testid="updated-filter">
+            {UPDATED_FILTER_KEYS.map((k) => (
+              <button
+                key={k}
+                className={updatedFilter[k] ? 'on' : ''}
+                aria-pressed={updatedFilter[k]}
+                title={UPDATED_FILTER_TEXT[k].title}
+                onClick={() => props.onFilters({ ...filters, updated: { ...updatedFilter, [k]: !updatedFilter[k] } })}
+              >
+                {UPDATED_FILTER_TEXT[k].label} <small>{updatedCounts[k]}</small>
               </button>
             ))}
           </div>

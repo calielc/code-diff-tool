@@ -489,11 +489,11 @@ describe('groupRows in updated mode', () => {
   const NOW = new Date('2026-11-26T10:00:00').getTime()
   const ago = (days: number): string => new Date(NOW - days * 86_400_000).toISOString()
 
-  it('puts each update time in its age group: today, up to 7 days, up to 30 days, and months', () => {
+  it('puts each update time in its age group: today (36 hours), up to 7 days, up to 30 days, and months', () => {
     // Arrange
     const rows = [
       row(1, { updatedAt: ago(0) }),
-      row(2, { updatedAt: ago(1) }),
+      row(2, { updatedAt: ago(2) }),
       row(3, { updatedAt: ago(7) }),
       row(4, { updatedAt: ago(8) }),
       row(5, { updatedAt: ago(30) }),
@@ -523,10 +523,12 @@ describe('groupRows in updated mode', () => {
     expect(groups.map((g) => g.key)).toEqual(['updated:today', 'updated:months'])
   })
 
-  it('treats the same calendar day as today even when it is more than a few hours back', () => {
+  it('counts today as the last 36 hours, also across midnight', () => {
     // Act and assert
-    expect(updateBucket(new Date('2026-11-26T00:05:00').toISOString(), NOW)).toBe('today')
-    expect(updateBucket(new Date('2026-11-25T23:55:00').toISOString(), NOW)).toBe('days')
+    expect(updateBucket(new Date(NOW - 36 * 3_600_000).toISOString(), NOW)).toBe('today')
+    expect(updateBucket(new Date(NOW - 36 * 3_600_000 - 60_000).toISOString(), NOW)).toBe('days')
+    expect(updateBucket(new Date('2026-11-25T01:00:00').toISOString(), NOW)).toBe('today')
+    expect(updateBucket(new Date(NOW + 3_600_000).toISOString(), NOW)).toBe('today')
   })
 })
 

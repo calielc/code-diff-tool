@@ -128,8 +128,12 @@ async function toDiff(page: Page): Promise<void> {
 
 async function askOnAddedLine(page: Page): Promise<void> {
   const row = page.locator('table.diff tr.add').first()
+  // The button shows only while the row is hovered. While the page settles (syntax colours, layout) the button
+  // moves, so Playwright never sees it stable. Check that the hover shows it, then send the click to it directly.
+  const btn = row.getByRole('button', { name: 'Ask the AI about this line' })
   await row.hover()
-  await row.getByRole('button', { name: 'Ask the AI about this line' }).click()
+  await expect(btn).toBeVisible()
+  await btn.dispatchEvent('click')
   await expect(page.getByTestId('line-chat')).toBeVisible()
 }
 

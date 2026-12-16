@@ -20,7 +20,7 @@ export interface Mine {
   reread: (items: MineItem[]) => Promise<void>
 }
 
-/** Reads the lists while a list tab is shown. They load at once, again every 60 seconds and again when the window gains focus. */
+/** Reads the lists while a list tab is shown. They load at once, again every 60 seconds and again when the window gains focus after the last read is old. */
 export function useMine(active: boolean): Mine {
   // The open changes and the merged and closed ones come in two calls. The open part is small and shows first.
   const [parts, setParts] = useState<Record<'open' | 'closed', MineResult | null>>({ open: null, closed: null })
@@ -55,7 +55,7 @@ export function useMine(active: boolean): Mine {
     if (!active) return
     // A focus reads silently, and only when the last read is old. The poll covers the rest.
     const onFocus = (): void => {
-      if (Date.now() - lastLoad.current >= MINE_FOCUS_STALE_MS) void load(false)
+      if (Date.now() - lastLoad.current > MINE_FOCUS_STALE_MS) void load(false)
     }
     void load(true)
     const timer = setInterval(() => void load(false), MINE_POLL_MS)

@@ -52,7 +52,7 @@ describe('GitLab', () => {
   it('reads the changes assigned to the user and the ones that name the user as reviewer', async () => {
     // Arrange
     forge.paged.mockImplementation(async (_t: unknown, _e: string, fields: Record<string, unknown>) =>
-      fields['scope'] === 'assigned_to_me' ? [glMr(1)] : [glMr(2)]
+      fields['scope'] === 'assigned_to_me' ? [glMr(1)] : fields['reviewer_id'] ? [glMr(2)] : []
     )
 
     // Act
@@ -79,19 +79,31 @@ describe('GitLab', () => {
     })
   })
 
+  it('lists a change the user created only when nobody is assigned to it', async () => {
+    forge.paged.mockImplementation(async (_t: unknown, _e: string, fields: Record<string, unknown>) =>
+      fields['scope'] === 'created_by_me' ? [glMr(5), glMr(6, { assignees: [] }), glMr(7, { assignees: [{ username: 'dan' }] })] : []
+    )
+    const r = await fetchMine([{ provider: 'gitlab', host: 'gitlab.com' }], NOW, 'open')
+    expect(r.items.map((i) => [i.iid, i.roles])).toEqual([
+      [5, ['assigned']],
+      [6, ['assigned']]
+    ])
+  })
+
   it('asks the reviewer list with the id of the user', async () => {
     await fetchMine([{ provider: 'gitlab', host: 'gitlab.com' }], NOW, 'open')
     const fields = forge.paged.mock.calls.map((c) => c[2] as Record<string, unknown>)
     expect(fields).toEqual([
       { scope: 'assigned_to_me', state: 'opened' },
+      { scope: 'created_by_me', state: 'opened' },
       { scope: 'all', reviewer_id: 7, state: 'opened' }
     ])
   })
 
   it.each([
-    ['open', 2],
-    ['closed', 2],
-    ['all', 4]
+    ['open', 3],
+    ['closed', 3],
+    ['all', 6]
   ] as const)('makes the calls of the %s scope', async (scope, calls) => {
     await fetchMine([{ provider: 'gitlab', host: 'gitlab.com' }], NOW, scope)
     expect(forge.paged).toHaveBeenCalledTimes(calls)
@@ -126,12 +138,14 @@ describe('GitLab', () => {
 })
 
 describe('GitHub', () => {
-  it('searches the three ways the user is involved, in open and closed', async () => {
+  it('searches the four ways the user is involved, in open and closed', async () => {
     await fetchMine([{ provider: 'github', host: 'github.com' }], NOW, 'all')
     const queries = forge.paged.mock.calls.map((c) => (c[2] as { q: string }).q)
     expect(queries).toEqual([
       'is:pr assignee:@me is:open',
       'is:pr assignee:@me is:closed updated:>=2026-11-12',
+      'is:pr author:@me is:open',
+      'is:pr author:@me is:closed updated:>=2026-11-12',
       'is:pr review-requested:@me is:open',
       'is:pr review-requested:@me is:closed updated:>=2026-11-12',
       'is:pr reviewed-by:@me is:open',
@@ -156,6 +170,14 @@ describe('GitHub', () => {
         people: { cat: { name: 'cat', avatarUrl: 'https://a/cat.png' } }
       })
     ])
+  })
+
+  it('lists a pull request the user created only when nobody is assigned to it', async () => {
+    forge.paged.mockImplementation(async (_t: unknown, _e: string, fields: { q: string }) =>
+      fields.q.includes('author:@me') ? [ghPr(5, { assignees: [] }), ghPr(6, { assignees: [{ login: 'dan' }] })] : []
+    )
+    const r = await fetchMine([{ provider: 'github', host: 'github.com' }], NOW, 'open')
+    expect(r.items.map((i) => [i.iid, i.roles])).toEqual([[5, ['assigned']]])
   })
 
   it('maps merged, closed and draft, and joins the roles of a change that two searches find', async () => {

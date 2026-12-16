@@ -14,6 +14,9 @@ export interface MineAccess {
   host: string
 }
 
+/** A change that the user created counts as owned only while nobody is assigned to it. An assignee list that is missing counts as empty. */
+const unassigned = (item: J): boolean => !Array.isArray(item.assignees) || item.assignees.length === 0
+
 function gitlabState(mr: J): MineState {
   if (mr.state === 'merged') return 'merged'
   if (mr.state === 'closed' || mr.state === 'locked') return 'closed'
@@ -50,24 +53,28 @@ function gitlabItem(host: string, mr: J, role: MineRole): MineItem {
   }
 }
 
-/** GitLab: the changes assigned to the user and the ones that name the user as reviewer. Open ones always, the others only from the last 30 days. */
+/** GitLab: the changes assigned to the user or created by the user, and the ones that name the user as reviewer. Open ones always, the others only from the last 30 days. */
 async function gitlabMine(host: string, since: string, scope: MineScope): Promise<{ items: MineItem[]; viewer: string }> {
   const target = gitlabAt({ host })
   const user = (await forgeApi(target, 'user', 'GET')) as J
   const userId = Number(user.id)
-  const calls: [MineRole, Record<string, string | number>][] = []
-  for (const [role, who] of [
-    ['assigned', { scope: 'assigned_to_me' }],
-    ['reviewer', { scope: 'all', reviewer_id: userId }]
+  const calls: [MineRole, Record<string, string | number>, boolean][] = []
+  for (const [role, who, ownOnly] of [
+    ['assigned', { scope: 'assigned_to_me' }, false],
+    ['assigned', { scope: 'created_by_me' }, true],
+    ['reviewer', { scope: 'all', reviewer_id: userId }, false]
   ] as const) {
-    if (scope !== 'closed') calls.push([role, { ...who, state: 'opened' }])
-    if (scope !== 'open') calls.push([role, { ...who, state: 'all', updated_after: since }])
+    if (scope !== 'closed') calls.push([role, { ...who, state: 'opened' }, ownOnly])
+    if (scope !== 'open') calls.push([role, { ...who, state: 'all', updated_after: since }, ownOnly])
   }
   const lists = await Promise.all(
-    calls.map(async ([role, fields]) => {
+    calls.map(async ([role, fields, ownOnly]) => {
       const found = await forgePaged<J>(target, 'merge_requests', fields)
       // The "all" call also returns open changes. The "opened" call already has them.
-      return found.filter((mr) => fields['state'] === 'opened' || mr.state !== 'opened').map((mr) => gitlabItem(host, mr, role))
+      return found
+        .filter((mr) => fields['state'] === 'opened' || mr.state !== 'opened')
+        .filter((mr) => !ownOnly || unassigned(mr))
+        .map((mr) => gitlabItem(host, mr, role))
     })
   )
   return { items: mergeMine(lists), viewer: str(user.username) }
@@ -93,20 +100,21 @@ function githubItem(host: string, pr: J, role: MineRole): MineItem {
   }
 }
 
-/** GitHub: one search for each way the user is involved, open and closed (merged ones are closed too). */
+/** GitHub: one search for each way (assigned, authored, review requested, reviewed) the user is involved, open and closed (merged ones are closed too). */
 async function githubMine(host: string, since: string, scope: MineScope): Promise<{ items: MineItem[]; viewer: string }> {
   const target = githubAt({ host })
   const day = since.slice(0, 10)
-  const ways: [MineRole, string][] = [
-    ['assigned', 'assignee:@me'],
-    ['reviewer', 'review-requested:@me'],
-    ['reviewer', 'reviewed-by:@me']
+  const ways: [MineRole, string, boolean][] = [
+    ['assigned', 'assignee:@me', false],
+    ['assigned', 'author:@me', true],
+    ['reviewer', 'review-requested:@me', false],
+    ['reviewer', 'reviewed-by:@me', false]
   ]
   const lists = await Promise.all(
-    ways.flatMap(([role, way]) =>
+    ways.flatMap(([role, way, ownOnly]) =>
       [scope !== 'closed' ? `is:pr ${way} is:open` : '', scope !== 'open' ? `is:pr ${way} is:closed updated:>=${day}` : ''].filter(Boolean).map(async (q) => {
         const found = await forgePaged<J>(target, 'search/issues', { q }, (p) => (Array.isArray((p as J)?.items) ? (p as J).items : []))
-        return found.map((pr) => githubItem(host, pr, role))
+        return found.filter((pr) => !ownOnly || unassigned(pr)).map((pr) => githubItem(host, pr, role))
       })
     )
   )

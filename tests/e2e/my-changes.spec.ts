@@ -553,7 +553,7 @@ test('the 30-day rule hides a merged change that is older and keeps an old open 
   expect(gitlab.some((c) => c.query['scope'] === 'assigned_to_me' && !!c.query['updated_after'] && c.query['state'] !== 'opened')).toBe(true)
   expect(gitlab.every((c) => c.method === 'GET' && c.auth === 'glpat-test')).toBe(true)
   const q = github.map((c) => c.query['q'] ?? '')
-  for (const need of ['assignee:@me', 'review-requested:@me', 'reviewed-by:@me']) expect(q.some((t) => t.split(/\s+/).includes(need))).toBe(true)
+  for (const need of ['assignee:@me', 'author:@me', 'review-requested:@me', 'reviewed-by:@me']) expect(q.some((t) => t.split(/\s+/).includes(need))).toBe(true)
   expect(q.every((t) => t.split(/\s+/).includes('is:pr'))).toBe(true)
   expect(github.every((c) => c.method === 'GET' && !!c.auth?.includes('ghp-test'))).toBe(true)
 })

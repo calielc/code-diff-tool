@@ -13,23 +13,44 @@ export function ReviewView(props: { slug: string; onHome: () => void; onOpenPrer
   const [now, setNow] = useState(Date.now())
   const [lastChange, setLastChange] = useState(Date.now())
   const [canceling, setCanceling] = useState(false)
+  // True while a hot reload builds in the background. The old result stays on screen until the new one arrives.
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshError, setRefreshError] = useState<string | null>(null)
   // The saved title of the review, for the loading page. The slug is the name the review had when it was made, so it is wrong after a rename.
   const [savedTitle, setSavedTitle] = useState<string | null>(null)
   const run = useRef(0)
 
-  const build = useCallback(async () => {
-    const id = ++run.current
-    setError(null)
-    setResult(null)
-    setCanceling(false)
-    void api.reviews.list().then((list) => setSavedTitle(((r) => (r ? reviewLabel(r.id, r.title) : null))(list.find((x) => x.slug === props.slug))))
-    const r = await api.reviews.build(props.slug)
-    if (id !== run.current) return
-    if (r.ok) setResult(r.value)
-    else if (r.error === 'Canceled.')
-      props.onHome() // a window with no result closes after a cancel
-    else setError({ message: r.error, stage: null })
-  }, [props])
+  const resultRef = useRef<BuildResult | null>(null)
+  resultRef.current = result
+
+  // A hot build keeps the screen mounted, so open dialogs, chats, unsent comments and the scroll position survive. A hard build clears the screen first.
+  const build = useCallback(
+    async (hard = true) => {
+      const hot = !hard && resultRef.current !== null
+      const id = ++run.current
+      setError(null)
+      setCanceling(false)
+      if (hot) {
+        setRefreshing(true)
+        setRefreshError(null)
+      } else {
+        setResult(null)
+        setRefreshing(false)
+      }
+      void api.reviews.list().then((list) => setSavedTitle(((r) => (r ? reviewLabel(r.id, r.title) : null))(list.find((x) => x.slug === props.slug))))
+      const r = await api.reviews.build(props.slug)
+      if (id !== run.current) return
+      setRefreshing(false)
+      if (r.ok) setResult(r.value)
+      else if (hot) {
+        // the old screen stays, because it still shows the last good build
+        if (r.error !== 'Canceled.') setRefreshError(r.error)
+      } else if (r.error === 'Canceled.')
+        props.onHome() // a window with no result closes after a cancel
+      else setError({ message: r.error, stage: null })
+    },
+    [props]
+  )
 
   useEffect(() => {
     const off = api.reviews.onBuildProgress((p) => {
@@ -38,7 +59,7 @@ export function ReviewView(props: { slug: string; onHome: () => void; onOpenPrer
       setLastChange(Date.now())
     })
     void api.reviews.open(props.slug)
-    void build()
+    void build(true)
     return () => {
       off()
       // a counter, not a node: the cleanup must bump the current value
@@ -61,7 +82,17 @@ export function ReviewView(props: { slug: string; onHome: () => void; onOpenPrer
   const failedStage = progress?.stages.find((s) => s.state === 'failed')
   const title = result ? reviewLabel(result.id, result.title) : (savedTitle ?? props.slug)
 
-  if (result) return <MrsScreen result={result} slug={props.slug} onHome={props.onHome} onReload={() => void build()} />
+  if (result)
+    return (
+      <MrsScreen
+        result={result}
+        slug={props.slug}
+        onHome={props.onHome}
+        onReload={(hard) => void build(hard === true)}
+        refreshing={refreshing}
+        refreshError={refreshError}
+      />
+    )
 
   const needsPrereq = !!error && /authenticat|login|not found|could not start|auth/i.test(error.message)
   return (

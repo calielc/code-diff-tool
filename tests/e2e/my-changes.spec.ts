@@ -575,19 +575,41 @@ test('Refresh reads the lists again and shows a change that was seeded after the
   await expect(pill(page, 'Open')).toContainText('6')
 })
 
-test('the lists are read again when the window gains focus', async () => {
+test('the lists are read again when the window gains focus after the last read is old', async () => {
   // Arrange
-  const { page, forge: f } = await start(baseFixture())
+  const { page, forge: f } = await start(baseFixture(), { clock: true })
   await openTab(page, 'reviewer')
   await expect(row(page, 'Rowan')).toHaveCount(0)
   const added: SeedChange = { provider: 'gitlab', project: GL, iid: 41, title: 'Rowan', state: 'opened', author: 'lee', updatedAt: ago(0.1), reviewer: true }
   f.setFixture(baseFixture([...SEED, added]))
 
-  // Act
+  // Act: more than 30 seconds pass, and the poll of 60 seconds has not run yet
+  await page.clock.fastForward(31_000)
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
 
   // Assert
   await expect(row(page, 'Rowan')).toHaveCount(1)
+})
+
+test('a focus right after a read does not read the lists again', async () => {
+  // Arrange
+  const { page, forge: f } = await start(baseFixture(), { clock: true })
+  await openTab(page, 'reviewer')
+  await expect(row(page, 'Rowan')).toHaveCount(0)
+  await page.waitForTimeout(1500)
+  const listCalls = (): number => f.calls.filter((c) => c.endpoint === 'merge_requests' || c.endpoint === 'search/issues').length
+  const before = listCalls()
+  expect(before).toBeGreaterThan(0)
+  const added: SeedChange = { provider: 'gitlab', project: GL, iid: 41, title: 'Rowan', state: 'opened', author: 'lee', updatedAt: ago(0.1), reviewer: true }
+  f.setFixture(baseFixture([...SEED, added]))
+
+  // Act
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.waitForTimeout(1500)
+
+  // Assert: nothing was asked, so the new change is not there yet
+  expect(listCalls()).toBe(before)
+  await expect(row(page, 'Rowan')).toHaveCount(0)
 })
 
 test('a host that fails shows one error line with its name and the other host still shows its changes', async () => {

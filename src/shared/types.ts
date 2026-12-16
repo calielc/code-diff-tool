@@ -63,6 +63,8 @@ export interface AppState {
   lastReview?: string
   recentReviews: { slug: string; openedAt: string }[]
   homeSort: { key: string; dir: 'asc' | 'desc' }
+  /** True when an outside tool (an MCP client) may control the open window. Off unless the owner turns it on. */
+  control?: boolean
 }
 
 /** The typed api exposed on window.codeDiff by the preload script. */
@@ -214,6 +216,8 @@ export interface CodeDiffApi {
     file(a: { slug: string; mr: string; path: string; oldPath: string; sha: string; from?: string }): Promise<Result<FileObject>>
     /** The commits of a change, and for each file the commits that touch it, from one read of the history. */
     byFile(a: { slug: string; mr: string }): Promise<Result<ChangeCommits>>
+    /** All the commits of a change, oldest first, with author, date and subject. */
+    ofChange(a: { slug: string; mr: string }): Promise<Result<CommitInfo[]>>
   }
   images: {
     /** The old and the new picture of a file of a change, as data URLs. With `sha`, the picture as that commit changed it, or with `from`, as the commits after `from` up to `sha` changed it. */
@@ -234,6 +238,12 @@ export interface CodeDiffApi {
     dropSnapshots(urls: string[]): Promise<void>
     /** The actions of the review (approve, revoke, review text, mark as ready or draft), by change url. Answers like review.submit, with the error text of each failed url. */
     submit(req: UrlSubmitInput): Promise<Result<Record<string, string>>>
+  }
+  /** The control interface: an outside tool asks the window for something, and the window answers. */
+  control: {
+    /** A request from an outside tool. The window runs it and gives the answer to `reply`. Returns an unsubscribe function. */
+    onRequest(cb: (req: { id: number; tool: string; args: Record<string, unknown> }) => void): () => void
+    reply(id: number, answer: { ok: true; result: unknown } | { ok: false; error: string }): Promise<void>
   }
   events: {
     /** Developer menu item. Returns an unsubscribe function (file 05 section 9.3, push channels). */

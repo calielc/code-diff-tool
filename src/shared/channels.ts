@@ -58,6 +58,7 @@ export const CH = {
   commitsList: 'commits:list',
   commitsFile: 'commits:file',
   commitsByFile: 'commits:byFile',
+  commitsOfChange: 'commits:ofChange',
   imagesRead: 'images:read',
   themeGet: 'theme:get',
   themeChoose: 'theme:choose',
@@ -74,5 +75,7 @@ export const CH = {
   changesMine: 'changes:mine',
   changesSnapshot: 'changes:snapshot',
   changesDropSnapshots: 'changes:dropSnapshots',
-  changesSubmit: 'changes:submit'
+  changesSubmit: 'changes:submit',
+  controlRequest: 'control:request',
+  controlReply: 'control:reply'
 } as const

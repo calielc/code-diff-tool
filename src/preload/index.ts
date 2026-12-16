@@ -121,7 +121,8 @@ const api: CodeDiffApi = {
   commits: {
     list: (a) => ipcRenderer.invoke(CH.commitsList, a),
     file: (a) => ipcRenderer.invoke(CH.commitsFile, a),
-    byFile: (a) => ipcRenderer.invoke(CH.commitsByFile, a)
+    byFile: (a) => ipcRenderer.invoke(CH.commitsByFile, a),
+    ofChange: (a) => ipcRenderer.invoke(CH.commitsOfChange, a)
   },
   images: {
     read: (a) => ipcRenderer.invoke(CH.imagesRead, a)
@@ -139,6 +140,14 @@ const api: CodeDiffApi = {
     snapshot: (req) => ipcRenderer.invoke(CH.changesSnapshot, req),
     dropSnapshots: (urls) => ipcRenderer.invoke(CH.changesDropSnapshots, { urls }),
     submit: (req) => ipcRenderer.invoke(CH.changesSubmit, req)
+  },
+  control: {
+    onRequest: (cb) => {
+      const listener = (_e: unknown, m: Parameters<typeof cb>[0]): void => cb(m)
+      ipcRenderer.on(CH.controlRequest, listener)
+      return () => ipcRenderer.removeListener(CH.controlRequest, listener)
+    },
+    reply: (id, answer) => ipcRenderer.invoke(CH.controlReply, { id, answer })
   },
   events: {
     onOpenDev: (cb) => {

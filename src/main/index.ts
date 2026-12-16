@@ -24,6 +24,7 @@ import { readAppState } from './services/app-state'
 import { registerIssueHandlers } from './ipc/issues'
 import { applySavedLlmConfig, registerLlmHandlers } from './ipc/llm'
 import { buildMenu } from './menu'
+import { applyControl, controlRunning, registerControlHandlers, setControl, stopControl } from './ipc/control'
 import { setAppOrigins } from './ipc/guard'
 import { installCredentialStore } from './services/credentials'
 
@@ -124,7 +125,13 @@ if (!app.requestSingleInstanceLock()) {
     registerIssueHandlers()
     main = createWindow()
     // The Theme menu marks the saved theme. A choice from the menu or from the page saves it, tells the windows and marks the menu again.
-    const showMenu = async (): Promise<void> => buildMenu(liveMain, await currentTheme(), (id) => void setTheme(id).then(showMenu))
+    registerControlHandlers()
+    const showMenu = async (): Promise<void> =>
+      buildMenu(liveMain, await currentTheme(), (id) => void setTheme(id).then(showMenu), {
+        on: controlRunning(),
+        toggle: (on) => void setControl(on, liveMain).then(showMenu)
+      })
+    void applyControl(liveMain).then(showMenu)
     registerThemeHandlers(() => void showMenu())
     registerPrefsHandlers()
     registerViewedHandlers()
@@ -141,6 +148,7 @@ if (!app.requestSingleInstanceLock()) {
     stopping = true
     e.preventDefault()
     cancelAllChats()
+    void stopControl()
     void stopAllRuns().finally(() => app.quit())
   })
 

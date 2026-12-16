@@ -107,9 +107,22 @@ const TAB_KEY: Record<Tab, number | null> = { mrs: 1, diff: null, summarised: 2,
 export { STATE_TEXT }
 
 /** The review after a build: the MRs tab and the Diff tab, with live data from the watcher. */
-export function MrsScreen(props: { result: BuildResult; slug: string; onHome: () => void; onReload: () => void }): React.JSX.Element {
+export function MrsScreen(props: {
+  result: BuildResult
+  slug: string
+  onHome: () => void
+  onReload: (hard?: boolean) => void
+  refreshing?: boolean
+  refreshError?: string | null
+}): React.JSX.Element {
   return (
-    <ReviewProvider slug={props.slug} result={props.result} onReload={props.onReload}>
+    <ReviewProvider
+      slug={props.slug}
+      result={props.result}
+      onReload={props.onReload}
+      refreshing={props.refreshing ?? false}
+      refreshError={props.refreshError ?? null}
+    >
       <Screen onHome={props.onHome} />
     </ReviewProvider>
   )
@@ -326,14 +339,22 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
           </button>
           <span className="grow" />
 
-          <button className="ghost" onClick={r.reload}>
-            Reload
+          <button className="ghost" onClick={() => r.reload()} disabled={r.refreshing} aria-busy={r.refreshing}>
+            {r.refreshing ? 'Reloading…' : 'Reload'}
           </button>
           <AiPanel />
         </header>
         {r.refreshBanner && (
           <div className="banner warn" data-testid="refresh-banner">
-            {changedText(r.refreshBanner, data.mrs)} <button onClick={r.reload}>Refresh</button>
+            {changedText(r.refreshBanner, data.mrs)}{' '}
+            <button onClick={() => r.reload()} disabled={r.refreshing}>
+              {r.refreshing ? 'Refreshing…' : 'Refresh'}
+            </button>
+          </div>
+        )}
+        {r.refreshError && (
+          <div className="banner warn" data-testid="refresh-error">
+            The reload failed, so this page still shows the last build. {r.refreshError}
           </div>
         )}
         {(r.sections.pending || r.sections.error) && (
@@ -581,7 +602,7 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
           onClose={() => setEditing(false)}
           onCreated={() => {
             setEditing(false)
-            r.reload()
+            r.reload(true) // the list of changes or issues may differ, so the screen starts again
           }}
         />
       )}

@@ -30,7 +30,12 @@ export interface ReviewCtx {
   deleteNote(mr: string, noteId: number): Promise<string | null>
   editNote(mr: string, noteId: number, body: string): Promise<string | null>
   resolve(mr: string, threadId: string, resolved: boolean): Promise<string | null>
-  reload(): void
+  /** Builds the review again. A hot reload (the default) keeps the screen and swaps in the new data. `hard` clears the screen and shows the build page. */
+  reload(hard?: boolean): void
+  /** True while a hot reload builds in the background. */
+  refreshing: boolean
+  /** The error of the last failed hot reload, or null. */
+  refreshError: string | null
   /** Shows an action that worked, without a rebuild of the review: an approval, a revoke, a draft or ready mark, or a reopen. */
   applyInPlace(keys: string[], action: RowAction | 'changes'): void
   refreshBanner: string[] | null
@@ -78,7 +83,14 @@ function isOnScreen(): boolean {
   return document.visibilityState === 'visible' && document.hasFocus()
 }
 
-export function ReviewProvider(props: { slug: string; result: BuildResult; onReload: () => void; children: React.ReactNode }): React.JSX.Element {
+export function ReviewProvider(props: {
+  slug: string
+  result: BuildResult
+  onReload: (hard?: boolean) => void
+  refreshing: boolean
+  refreshError: string | null
+  children: React.ReactNode
+}): React.JSX.Element {
   const { slug } = props
   const [data, setData] = useState<BuildResult>(props.result)
   const [livePeople, setLivePeople] = useState<Record<string, Person>>({})
@@ -285,7 +297,7 @@ export function ReviewProvider(props: { slug: string; result: BuildResult; onRel
     const back = (): void => {
       if (!pendingChange.current || !isOnScreen()) return
       pendingChange.current = false
-      onReload()
+      onReload(false)
     }
     window.addEventListener('focus', back)
     document.addEventListener('visibilitychange', back)
@@ -385,6 +397,8 @@ export function ReviewProvider(props: { slug: string; result: BuildResult; onRel
       return null
     },
     reload: props.onReload,
+    refreshing: props.refreshing,
+    refreshError: props.refreshError,
     applyInPlace: (keys, action) =>
       keys.forEach((key) =>
         updateMr(key, (m) => {

@@ -339,7 +339,7 @@ export async function runTool(tool: string, args: Record<string, unknown>): Prom
       if (!added.ok) throw new Error(added.error)
       // An open review holds the old list of changes until it is built again.
       const isOpen = open === found.slug && active !== null
-      if (isOpen) active!().reload()
+      if (isOpen) active!().reload(true) // the list of changes changed, so the screen starts again
       if (a['open'] === true && !isOpen) await showReview(found.slug)
       return {
         review: found.slug,

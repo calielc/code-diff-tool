@@ -9,7 +9,7 @@ import { UNCOMMITTED_LABEL } from '../src/shared/local'
 const sessions = vi.hoisted(() => new Map<string, unknown>())
 vi.mock('../src/main/services/session', () => ({ sessionOf: (slug: string) => sessions.get(slug) }))
 
-const { commitsByFile, commitsOfFile, fileAtCommit } = await import('../src/main/services/commits')
+const { commitsByFile, commitsOfChange, commitsOfFile, fileAtCommit } = await import('../src/main/services/commits')
 
 const dir = mkdtempSync(join(tmpdir(), 'codediff-commits-service-'))
 const git = (...a: string[]): string => execFileSync('git', a, { cwd: dir, encoding: 'utf8' }).trim()
@@ -46,11 +46,12 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 describe('a change with no clone', () => {
-  it('gives the same error for each of the three reads', async () => {
+  it('gives the same error for each of the four reads', async () => {
     // Act
     const results = await Promise.all([
       commitsOfFile('nope', 'a/b!1', 'a.txt', 'a.txt'),
       commitsByFile('nope', 'a/b!1'),
+      commitsOfChange('nope', 'a/b!1'),
       fileAtCommit('nope', 'a/b!1', first, 'a.txt', 'a.txt')
     ])
 
@@ -111,6 +112,27 @@ describe('commitsOfFile', () => {
 
     // Assert
     expect(r.ok).toBe(false)
+  })
+})
+
+describe('commitsOfChange', () => {
+  it('gives every commit of the change, oldest first, with its author, date and subject', async () => {
+    // Act
+    const r = await commitsOfChange('review', 'a/b!1')
+
+    // Assert
+    expect(r.ok && r.value.map((c) => c.subject)).toEqual(['on the base', 'first', 'second'])
+    expect(r.ok && r.value[1]).toMatchObject({ sha: first, short: first.slice(0, 7), author: 'T' })
+    expect(r.ok && Date.parse(r.value[1].date)).not.toBeNaN()
+    expect(r.ok && r.value.some((c) => c.uncommitted)).toBe(false)
+  })
+
+  it('marks the snapshot of uncommitted work, because it is not a real commit', async () => {
+    // Act
+    const r = await commitsOfChange('local', 'a/b!1')
+
+    // Assert
+    expect(r.ok && r.value.map((c) => !!c.uncommitted)).toEqual([false, false, true])
   })
 })
 

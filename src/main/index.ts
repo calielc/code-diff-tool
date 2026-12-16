@@ -26,6 +26,7 @@ import { registerIssueHandlers } from './ipc/issues'
 import { registerUpdateHandlers } from './ipc/updates'
 import { applySavedLlmConfig, registerLlmHandlers } from './ipc/llm'
 import { buildMenu } from './menu'
+import { applyControl, controlRunning, registerControlHandlers, setControl, stopControl } from './ipc/control'
 import { setAppOrigins } from './ipc/guard'
 import { installCredentialStore } from './services/credentials'
 
@@ -127,7 +128,13 @@ if (!app.requestSingleInstanceLock()) {
     registerUpdateHandlers(stopWork)
     main = createWindow()
     // The Theme menu marks the saved theme. A choice from the menu or from the page saves it, tells the windows and marks the menu again.
-    const showMenu = async (): Promise<void> => buildMenu(liveMain, await currentTheme(), (id) => void setTheme(id).then(showMenu))
+    registerControlHandlers()
+    const showMenu = async (): Promise<void> =>
+      buildMenu(liveMain, await currentTheme(), (id) => void setTheme(id).then(showMenu), {
+        on: controlRunning(),
+        toggle: (on) => void setControl(on, liveMain).then(showMenu)
+      })
+    void applyControl(liveMain).then(showMenu)
     registerThemeHandlers(() => void showMenu())
     registerPrefsHandlers()
     registerViewedHandlers()
@@ -141,7 +148,7 @@ if (!app.requestSingleInstanceLock()) {
   const stopWork = (): Promise<unknown> => {
     cancelAllChats()
     // A setting that changed just before the quit is still on its way to the disk.
-    return Promise.allSettled([stopAllRuns(), flushUiPrefs()])
+    return Promise.allSettled([stopControl(), stopAllRuns(), flushUiPrefs()])
   }
   let stopping = false
   app.on('before-quit', (e) => {

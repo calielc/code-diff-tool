@@ -19,6 +19,7 @@ const schema = z.looseObject({
     .optional(),
   firstRunDone: z.boolean().default(false),
   reopenLastReview: z.boolean().default(true),
+  control: z.boolean().optional(),
   lastReview: z.string().optional(),
   recentReviews: z.array(z.object({ slug: z.string(), openedAt: z.string() })).default([]),
   homeSort: z.object({ key: z.string(), dir: z.enum(['asc', 'desc']) }).default({ key: 'lastOpened', dir: 'desc' })

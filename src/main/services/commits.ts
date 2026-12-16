@@ -45,6 +45,21 @@ export async function commitsOfFile(slug: string, mrKey: string, path: string, o
   }
 }
 
+/** All the commits of a change, oldest first, with their author, date and subject. The snapshot of uncommitted work is marked, because it is not a real commit. */
+export async function commitsOfChange(slug: string, mrKey: string): Promise<Result<CommitInfo[]>> {
+  const range = await rangeOf(slug, mrKey)
+  if (!range.ok) return range
+  try {
+    const rows = await commitList(range.value.dir, range.value.base, range.value.head)
+    return {
+      ok: true,
+      value: rows.map((r) => ({ ...r, short: r.sha.slice(0, 7), ...(range.value.uncommitted && r.sha === range.value.head ? { uncommitted: true } : {}) }))
+    }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
 /** The commits of a change, and for each file the commits that touch it. One read of the history serves all the files. */
 export async function commitsByFile(slug: string, mrKey: string): Promise<Result<ChangeCommits>> {
   const range = await rangeOf(slug, mrKey)

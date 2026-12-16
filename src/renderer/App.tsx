@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LaunchRequest } from '@shared/launch'
 import type { ToolStatus } from '@shared/types'
 import { api } from './api'
@@ -6,6 +6,7 @@ import { applyTheme } from './theme'
 import { loadPrefs } from './prefs'
 import { loadViewedCommits } from './viewed-store'
 import { nav } from './nav'
+import { setOpenReviewHandler, startControlBridge } from './control'
 import { DevReader } from './features/DevReader'
 import { Home } from './features/Home'
 import { Prerequisites } from './features/Prerequisites'
@@ -22,6 +23,14 @@ export function App(): React.JSX.Element {
   useEffect(() => void Promise.all([loadPrefs(), loadViewedCommits()]).then(() => setPrefsReady(true)), [])
 
   useEffect(() => api.events.onOpenDev(() => setDev(true)), [])
+  // An outside tool (an MCP client) can ask this window for its state and for changes to the viewed marks, when the owner allows it in the menu.
+  useEffect(() => startControlBridge(), [])
+  // The tool open_review shows a review the way a double click on its row does.
+  const openForControl = useRef<(slug: string) => Promise<string | null>>(async () => 'The window is not ready.')
+  useEffect(() => {
+    setOpenReviewHandler((slug) => openForControl.current(slug))
+    return () => setOpenReviewHandler(null)
+  }, [])
   // The Back and Forward buttons of the mouse walk through the places, as in a browser. A dialog that is open keeps them.
   useEffect(() => {
     const onMouse = (e: MouseEvent): void => {
@@ -50,6 +59,16 @@ export function App(): React.JSX.Element {
   const toReview = (slug: string): void => {
     nav.go({ screen: 'review', slug, homeTab: nav.current.homeTab, reviewTab: null, file: null })
     setScreen({ name: 'review', slug })
+  }
+  // A review does not open while a prerequisite is missing, as on the Home screen. The check reads the newest state.
+  openForControl.current = async (slug) => {
+    const blocked =
+      status?.rows.find((r) => r.required && r.state !== 'ready')?.name ??
+      (status?.rows.some((r) => r.forge && r.state === 'ready') === false ? 'GitLab or GitHub access' : null)
+    if (!status || blocked) return `The app cannot open a review yet: ${blocked ?? 'it is still checking its tools'} is not ready.`
+    await api.reviews.open(slug)
+    toReview(slug)
+    return null
   }
   // Settings > Prerequisites… in the menu opens the Prerequisites screen from any screen.
   useEffect(

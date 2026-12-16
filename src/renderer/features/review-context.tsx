@@ -5,11 +5,13 @@ import type { BuildResult, BuiltMr } from '@shared/review'
 import type { ChangeCommits } from '@shared/commits'
 import { acceptSection, unacceptSection, viewedId, type Accepted, type SectionsDocument, type SectionsState } from '@shared/sections'
 import { fingerprintOf } from '@shared/viewed-links'
+import type { ViewedFile } from '@shared/control-viewed'
 import { applyViewedChange, deriveViewed, isCommitMark, migrateLegacy, upgradeCommitMarks, type FileCommits } from '@shared/viewed-commits'
 import type { AiStateView } from '@shared/ai'
 import type { WatchEvent } from '@shared/watch'
 import { api } from '../api'
 import { savedCommitMarks, saveCommitMarks } from '../viewed-store'
+import { setActiveReview } from '../control'
 import type { RowAction } from './ChangesTable'
 
 /** What every part of the review screen reads and changes: the live data, the drafts and the toast. */
@@ -23,7 +25,8 @@ export interface ReviewCtx {
   toast(text: string): void
   applyThreads(key: string, answer: ThreadsAnswer): void
   setThreadResolved(key: string, threadId: string, resolved: boolean): void
-  saveDraft(c: PendingComment): Promise<void>
+  /** Saves a draft. Resolves with an error text, or null on success. */
+  saveDraft(c: PendingComment): Promise<string | null>
   removeDraft(id: string): Promise<void>
   /** Post a typed comment or a saved draft. Resolves with an error text, or null on success. */
   post(c: PendingComment, isDraft: boolean): Promise<string | null>
@@ -66,6 +69,8 @@ export interface ReviewCtx {
   /** The sections that the reviewer accepted. Accepting and un-accepting change the viewed marks of the files of the section, by the rules in the shared module. */
   accepted: Accepted
   setSectionAccepted(doc: SectionsDocument, id: string, on: boolean): void
+  /** What the control interface needs to read and change the viewed marks: the files with their commits, the commits of each change, the stored marks and one edit. */
+  control: { files: ViewedFile[]; order: Record<string, string[]>; marks: Set<string>; edit(add: string[], remove: string[]): void }
 }
 
 const Ctx = createContext<ReviewCtx | null>(null)
@@ -186,6 +191,34 @@ export function ReviewProvider(props: {
     },
     [changeCommits]
   )
+  // The control interface reads the files with their commits and changes the marks. `sha` is the real commit and `mark` is the id that the mark uses.
+  const controlFiles = useMemo<ViewedFile[]>(
+    () =>
+      data.mrs.flatMap((m) => {
+        const cc = changeCommits[m.key]
+        if (!cc) return []
+        const at = new Map(cc.order.map((sha, i) => [sha, i]))
+        return m.files.map((file) => {
+          const shas = [...new Set([...(cc.files[file.path] ?? []), ...(cc.files[file.oldPath] ?? [])])].sort((x, y) => (at.get(x) ?? 0) - (at.get(y) ?? 0))
+          return {
+            id: viewedId(m.key, file.path),
+            mr: m.key,
+            path: file.path,
+            commits: shas.map((sha) => ({ sha, mark: cc.uncommitted?.sha === sha ? (cc.uncommitted.blobs[file.path] ?? sha) : sha }))
+          }
+        })
+      }),
+    [data.mrs, changeCommits]
+  )
+  const controlOrder = useMemo(() => Object.fromEntries(Object.entries(changeCommits).map(([k, cc]) => [k, cc.order])), [changeCommits])
+  const editMarks = useCallback((add: string[], remove: string[]) => {
+    setMarks((prev) => {
+      const next = new Set(prev)
+      for (const k of remove) next.delete(k)
+      for (const k of add) next.add(k)
+      return next
+    })
+  }, [])
   const [staleNote, setStaleNote] = useState<string | null>(null)
   const [viewedReady, setViewedReady] = useState(false)
   // Once the commits are known: turn the marks of an older version into commit marks, and say which files changed since they were viewed.
@@ -358,7 +391,9 @@ export function ReviewProvider(props: {
       updateMr(key, (m) => ({ ...m, snapshot: { ...m.snapshot, threads: m.snapshot.threads.map((t) => (t.id === id ? { ...t, resolved } : t)) } })),
     saveDraft: async (c) => {
       const r = await api.comments.save(slug, c)
-      if (r.ok) setDrafts((d) => ({ ...d, [c.id]: c }))
+      if (!r.ok) return r.error
+      setDrafts((d) => ({ ...d, [c.id]: c }))
+      return null
     },
     removeDraft: async (id) => {
       setDrafts((d) => {
@@ -456,6 +491,7 @@ export function ReviewProvider(props: {
     sections,
     accepted,
     setSectionAccepted,
+    control: { files: controlFiles, order: controlOrder, marks, edit: editMarks },
     ai,
     viewed,
     setViewed,
@@ -463,6 +499,14 @@ export function ReviewProvider(props: {
     staleNote,
     clearStaleNote: () => setStaleNote(null)
   }
+
+  // The control interface reads the newest state of this review through a function, so it never holds an old render.
+  const ctxRef = useRef(ctx)
+  ctxRef.current = ctx
+  useEffect(() => {
+    setActiveReview(() => ctxRef.current)
+    return () => setActiveReview(null)
+  }, [])
 
   return (
     <Ctx.Provider value={ctx}>

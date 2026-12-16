@@ -14,5 +14,5 @@
     "rootDir": ".",
     "paths": { "@shared/*": ["./src/shared/*"] }
   },
-  "include": ["src", "tests", "scripts/*.ts", "electron.vite.config.ts"]
+  "include": ["src", "tests", "scripts/*.ts", "bin/*.ts", "electron.vite.config.ts"]
 }

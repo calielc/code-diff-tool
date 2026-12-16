@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { combineMine, keepFailedHosts, MINE_POLL_MS, type MineItem, type MineResult, type MineScope } from '@shared/my-changes'
+import { combineMine, keepFailedHosts, MINE_FOCUS_STALE_MS, MINE_POLL_MS, type MineItem, type MineResult, type MineScope } from '@shared/my-changes'
 import type { ChangeSnapshot } from '@shared/provider'
 import { api } from '../api'
 
@@ -20,7 +20,7 @@ export interface Mine {
   reread: (items: MineItem[]) => Promise<void>
 }
 
-/** Reads the lists while a list tab is shown. They load at once, again every 60 seconds and again when the window gains focus. */
+/** Reads the lists while a list tab is shown. They load at once, again every 60 seconds and again when the window gains focus after the last read is old. */
 export function useMine(active: boolean): Mine {
   // The open changes and the merged and closed ones come in two calls. The open part is small and shows first.
   const [parts, setParts] = useState<Record<'open' | 'closed', MineResult | null>>({ open: null, closed: null })
@@ -29,9 +29,12 @@ export function useMine(active: boolean): Mine {
   const [loading, setLoading] = useState(false)
   const latest = useRef(0)
   const asked = useRef(new Set<string>())
+  // When the lists were asked for last. A focus uses it to tell whether anything can be new.
+  const lastLoad = useRef(0)
 
   const load = useCallback((visible: boolean): Promise<void> => {
     const n = ++latest.current
+    lastLoad.current = Date.now()
     if (visible) setLoading(true)
     const part = (scope: Exclude<MineScope, 'all'>, done?: () => void): Promise<void> =>
       api.changes
@@ -50,13 +53,16 @@ export function useMine(active: boolean): Mine {
 
   useEffect(() => {
     if (!active) return
-    const reload = (): void => void load(true)
+    // A focus reads silently, and only when the last read is old. The poll covers the rest.
+    const onFocus = (): void => {
+      if (Date.now() - lastLoad.current > MINE_FOCUS_STALE_MS) void load(false)
+    }
     void load(true)
     const timer = setInterval(() => void load(false), MINE_POLL_MS)
-    window.addEventListener('focus', reload)
+    window.addEventListener('focus', onFocus)
     return () => {
       clearInterval(timer)
-      window.removeEventListener('focus', reload)
+      window.removeEventListener('focus', onFocus)
     }
   }, [active, load])
 

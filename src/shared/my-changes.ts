@@ -38,6 +38,8 @@ export const MINE_STATES: MineState[] = ['draft', 'opened', 'merged', 'closed']
 export const MINE_WINDOW_MS = 30 * 86_400_000
 /** The lists read again this often while a list tab is shown. */
 export const MINE_POLL_MS = 60_000
+/** A focus reads the lists again only when the last read is older than this. A focus right after a read has nothing new to show. */
+export const MINE_FOCUS_STALE_MS = 30_000
 /** Only the open changes show at the start. */
 export const DEFAULT_MINE_STATES: Record<MineState, boolean> = { draft: false, opened: true, merged: false, closed: false }
 

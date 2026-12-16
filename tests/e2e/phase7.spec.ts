@@ -131,9 +131,12 @@ async function askOnAddedLine(page: Page): Promise<void> {
   // The button shows only while the row is hovered. While the page settles (syntax colours, layout) the button
   // moves, so Playwright never sees it stable. Check that the hover shows it, then send the click to it directly.
   const btn = row.getByRole('button', { name: 'Ask the AI about this line' })
-  await row.hover()
-  await expect(btn).toBeVisible()
-  await btn.dispatchEvent('click')
+  // The page can re-render the row between the hover and the click, which removes the button. Retry the whole step.
+  await expect(async () => {
+    await row.hover()
+    await expect(btn).toBeVisible({ timeout: 2000 })
+    await btn.dispatchEvent('click', undefined, { timeout: 2000 })
+  }).toPass({ timeout: 30_000 })
   await expect(page.getByTestId('line-chat')).toBeVisible()
 }
 

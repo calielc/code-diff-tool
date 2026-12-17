@@ -2949,7 +2949,7 @@ test.describe('the snapshot of the shown rows', () => {
     expect(await usersIn(cellAt(r, 'Approved by'))).toEqual(['cy'])
     await expect(cellAt(r, 'Your review')).toContainText('Not reviewed by you yet')
     await expect(cellAt(r, 'Your review').getByRole('button')).toHaveText(['Submit review', 'Approve'])
-    await expect(cellAt(r, 'Comments').locator('.threadchip')).toHaveText('💬 2/3')
+    await expect(cellAt(r, 'Comments').locator('.cbar')).toHaveAttribute('aria-label', '2 open of 3 threads on GitLab')
     await expect(cellAt(r, 'Comments')).toContainText('2 open, 1 resolved')
     await expect(cellAt(r, 'Created')).toHaveAttribute('title', DATE_TITLE('Mar', 4))
     await expect(cellAt(r, 'Merged')).toHaveText('–')
@@ -2977,7 +2977,7 @@ test.describe('the snapshot of the shown rows', () => {
     expect(await usersIn(cellAt(r, 'Approved by'))).toEqual(['me'])
     await expect(cellAt(r, 'Your review')).toContainText('Approved by you')
     await expect(cellAt(r, 'Your review').getByRole('button')).toHaveText(['Submit review', 'Revoke approval'])
-    await expect(cellAt(r, 'Comments').locator('.threadchip')).toHaveText('💬 0/2')
+    await expect(cellAt(r, 'Comments').locator('.cbar')).toHaveAttribute('aria-label', '0 open of 2 threads on GitLab')
     await expect(cellAt(r, 'Comments')).toContainText('all resolved')
     await expect(cellAt(r, 'Created')).toHaveAttribute('title', DATE_TITLE('May', 20))
     await expect(cellAt(r, 'Merged')).toHaveText('–')
@@ -3123,7 +3123,7 @@ test.describe('the snapshot of the shown rows', () => {
     // Assert: it is read again and the cells fill in
     await expect.poll(() => readCount(f, glUrl(701))).toBe(2)
     await expect(cellAt(row(page, 'Glfull'), 'Pipeline').locator('.pipechip')).toHaveText('failed')
-    await expect(cellAt(row(page, 'Glfull'), 'Comments').locator('.threadchip')).toHaveText('💬 2/3')
+    await expect(cellAt(row(page, 'Glfull'), 'Comments').locator('.cbar')).toHaveAttribute('aria-label', '2 open of 3 threads on GitLab')
   })
 
   test('an old answer stays on screen while the new one is on its way, so a changed row does not go back to the placeholder', async () => {
@@ -3144,14 +3144,16 @@ test.describe('the snapshot of the shown rows', () => {
 
     // Assert: the old values stay while the slow read is open
     for (let n = 0; n < 4; n++) {
-      await expect(cellAt(row(page, 'Glfull'), 'Comments').locator('.threadchip')).toHaveText('💬 2/3')
+      await expect(cellAt(row(page, 'Glfull'), 'Comments').locator('.cbar')).toHaveAttribute('aria-label', '2 open of 3 threads on GitLab')
       expect(await usersIn(cellAt(row(page, 'Glfull'), 'Approved by'))).toEqual(['cy'])
       await expect(cellAt(row(page, 'Glfull'), 'Pipeline')).not.toHaveText('…')
       await page.waitForTimeout(250)
     }
 
     // Assert: the new values replace them
-    await expect(cellAt(row(page, 'Glfull'), 'Comments').locator('.threadchip')).toHaveText('💬 0/5', { timeout: 2 * SHORT })
+    await expect(cellAt(row(page, 'Glfull'), 'Comments').locator('.cbar')).toHaveAttribute('aria-label', '0 open of 5 threads on GitLab', {
+      timeout: 2 * SHORT
+    })
     expect((await usersIn(cellAt(row(page, 'Glfull'), 'Approved by'))).sort()).toEqual(['cy', 'dee'])
   })
 
@@ -3251,8 +3253,10 @@ test.describe('the snapshot of the shown rows', () => {
 
     // Assert
     await expect(cellAt(row(page, 'Glfull'), 'Comments')).not.toHaveText('…')
-    await expect(cellAt(row(page, 'Glfull'), 'Comments').locator('.threadchip')).toHaveText('💬 2/3')
-    await expect(cellAt(row(page, 'Glfull'), 'Comments').locator('.threadchip')).toHaveText('💬 0/4', { timeout: 2 * SHORT })
+    await expect(cellAt(row(page, 'Glfull'), 'Comments').locator('.cbar')).toHaveAttribute('aria-label', '2 open of 3 threads on GitLab')
+    await expect(cellAt(row(page, 'Glfull'), 'Comments').locator('.cbar')).toHaveAttribute('aria-label', '0 open of 4 threads on GitLab', {
+      timeout: 2 * SHORT
+    })
   })
 
   test('the reads of 14 changes with a delay are never more than 6 at a time, for the whole read and not only for its first call', async () => {
@@ -3324,7 +3328,7 @@ test.describe('the snapshot of the shown rows', () => {
     // Arrange
     const { page } = await start(changesFixture(COMMENTS_SEED))
     await openTab(page, 'assigned')
-    await expect(cellAt(row(page, 'Cmone'), 'Comments').locator('.threadchip')).toHaveText('💬 1/1')
+    await expect(cellAt(row(page, 'Cmone'), 'Comments').locator('.cbar')).toHaveAttribute('aria-label', '1 open of 1 thread on GitLab')
     await expect(cellAt(row(page, 'Cmslow'), 'Comments')).toHaveText('…')
     await modeBtn(page, 'No group').click()
 
@@ -3338,7 +3342,9 @@ test.describe('the snapshot of the shown rows', () => {
     expect(await titles(page)).toEqual(['Cmone', 'Cmtwo', 'Cmslow', 'Cmnone'])
 
     // Act and assert: when the snapshot arrives Cmslow has the most open threads and moves to the front
-    await expect(cellAt(row(page, 'Cmslow'), 'Comments').locator('.threadchip')).toHaveText('💬 2/2', { timeout: 2 * SHORT })
+    await expect(cellAt(row(page, 'Cmslow'), 'Comments').locator('.cbar')).toHaveAttribute('aria-label', '2 open of 2 threads on GitLab', {
+      timeout: 2 * SHORT
+    })
     expect(await titles(page)).toEqual(['Cmslow', 'Cmone', 'Cmtwo', 'Cmnone'])
     await sortBtn(page, 'comments').click()
     expect(await titles(page)).toEqual(['Cmnone', 'Cmtwo', 'Cmone', 'Cmslow'])

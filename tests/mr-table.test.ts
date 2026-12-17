@@ -573,7 +573,7 @@ describe('commentsCell', () => {
     const cell = commentsCell(threads, 0)
 
     // Assert
-    expect(cell).toEqual({ chip: null, chipTitle: null, tone: null, detail: 'No threads', drafts: null, sort: null })
+    expect(cell).toEqual({ segments: [], chip: null, chipTitle: null, tone: null, detail: 'No threads', drafts: null, sort: null })
   })
 
   it('shows an amber chip with the open and resolved counts', () => {
@@ -584,7 +584,18 @@ describe('commentsCell', () => {
     const cell = commentsCell(threads, 0)
 
     // Assert
-    expect(cell).toEqual({ chip: '2/5', chipTitle: '2 open of 5 threads on GitLab', tone: 'amber', detail: '2 open, 3 resolved', drafts: null, sort: 20005 })
+    expect(cell).toEqual({
+      segments: [
+        { key: 'file-open', count: 2, title: 'Files · open · 2' },
+        { key: 'file-resolved', count: 3, title: 'Files · resolved · 3' }
+      ],
+      chip: '2/5',
+      chipTitle: '2 open of 5 threads on GitLab',
+      tone: 'amber',
+      detail: '2 open, 3 resolved',
+      drafts: null,
+      sort: 20005
+    })
   })
 
   it('shows a blue chip and all resolved when no thread is open', () => {
@@ -616,6 +627,21 @@ describe('commentsCell', () => {
 
     // Assert
     expect(cell.detail).toBe('1 open, 2 resolved, 2 on the change request, not on a file')
+  })
+
+  it('splits the bar by place and state, and leaves out a part with no thread', () => {
+    // Arrange
+    const threads = [thread(false), thread(false), thread(true), thread(true), thread(true), thread(true, false), thread(true, false), thread(true, false)]
+
+    // Act
+    const cell = commentsCell(threads, 0)
+
+    // Assert
+    expect(cell.segments).toEqual([
+      { key: 'file-open', count: 2, title: 'Files · open · 2' },
+      { key: 'file-resolved', count: 3, title: 'Files · resolved · 3' },
+      { key: 'root-resolved', count: 3, title: 'Root · resolved · 3' }
+    ])
   })
 
   it('adds the on-the-MR text after all resolved', () => {

@@ -44,28 +44,33 @@ export function LocalPicker(props: { groups: LocalGroup[]; onChange: (groups: Lo
           {g.items.length === 0 && <span className="muted small">No worktree or branch besides {g.info.defaultBranch ?? 'the default branch'}.</span>}
           {g.items.map((i, index) => (
             <div key={`${i.path}|${i.branch}`} className="localitem" data-testid="local-item">
-              <label>
+              <label className="localpick">
                 <input type="checkbox" checked={i.checked} onChange={(e) => patch(g.info.root, index, { checked: e.target.checked })} />
-                <span className="chip">{i.kind}</span> <span className="mono">{i.branch ?? 'detached head'}</span>
+                <span className="chip">{i.kind}</span>
+                <span className="mono localbranch" title={i.branch ?? undefined}>
+                  {i.branch ?? 'detached head'}
+                </span>
               </label>
-              <span className="path muted mono small" title={i.kind === 'worktree' ? i.path : undefined}>
-                {i.kind === 'worktree' ? i.path : ''}
-              </span>
-              {i.kind === 'worktree' ? (
-                <label className="small" title="Also review the files that are changed or new in this folder and not committed yet">
+              {i.kind === 'worktree' && (
+                <label className="localuncommitted small" title="Also review the files that are changed or new in this folder and not committed yet">
                   <input type="checkbox" checked={i.uncommitted} onChange={(e) => patch(g.info.root, index, { uncommitted: e.target.checked })} /> uncommitted
                 </label>
-              ) : (
-                <span />
               )}
-              <span className="muted small">base</span>
-              <select aria-label={`Base of ${i.branch ?? i.path}`} value={i.base} onChange={(e) => patch(g.info.root, index, { base: e.target.value })}>
-                {g.info.branches.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
+              <div className="localbase small">
+                <span className="muted">Compare against</span>
+                <select aria-label={`Base of ${i.branch ?? i.path}`} value={i.base} onChange={(e) => patch(g.info.root, index, { base: e.target.value })}>
+                  {g.info.branches.map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {i.kind === 'worktree' && (
+                <span className="localpath path muted mono small" title={i.path}>
+                  {i.path}
+                </span>
+              )}
             </div>
           ))}
         </div>

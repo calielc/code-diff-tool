@@ -353,13 +353,29 @@ const COLUMN_DEFS: ColumnDef[] = [
       snapshotOnly(row, (s) => {
         const comments = commentsCell(s.threads, row.drafts)
         return (
-          <td className="small commentscell" title={[comments.chip, comments.detail].filter(Boolean).join(' ')}>
-            {comments.chip && (
-              <span className={`threadchip ${comments.tone}`} title={comments.chipTitle ?? undefined}>
-                💬 {comments.chip}
+          <td className="small commentscell" title={comments.segments.length === 0 ? undefined : (comments.chipTitle ?? undefined)}>
+            {comments.segments.length > 0 ? (
+              <span className="cbar" role="img" aria-label={comments.chipTitle ?? undefined}>
+                💬
+                <span className="cbar-track">
+                  {(['file', 'root'] as const).map((place) => {
+                    const group = comments.segments.filter((seg) => seg.key.startsWith(place))
+                    if (group.length === 0) return null
+                    return (
+                      <span key={place} className="cgroup" style={{ flexGrow: group.reduce((n, seg) => n + seg.count, 0) }}>
+                        {group.map((seg) => (
+                          <span key={seg.key} className={`cseg ${seg.key}`} style={{ flexGrow: seg.count }} title={seg.title}>
+                            {seg.count}
+                          </span>
+                        ))}
+                      </span>
+                    )
+                  })}
+                </span>
               </span>
-            )}{' '}
-            <span className="muted">{comments.chip ? comments.detail : comments.detail === 'No threads' ? '–' : ''}</span>
+            ) : (
+              <span className="muted">–</span>
+            )}
             {comments.drafts && (
               <>
                 {' · '}

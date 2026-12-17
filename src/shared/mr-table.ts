@@ -210,7 +210,18 @@ export function formatMrDate(iso: string | null, now: Date = new Date(), timeZon
   return { text: relativeTime(iso, now), title: date.toLocaleString('en-US', { timeZone, dateStyle: 'full', timeStyle: 'short' }) }
 }
 
+/** One part of the comments bar: the threads of one place (a file or the change request) in one state. */
+export interface CommentSegment {
+  key: 'file-open' | 'file-resolved' | 'root-open' | 'root-resolved'
+  count: number
+  /** The hover text, for example "Files · open · 4". */
+  title: string
+}
+
 export interface CommentsCell {
+  /** The bar: files open, files resolved, then root open, root resolved. A part with no thread is left out. Empty when there is no resolvable thread. */
+  segments: CommentSegment[]
+
   /** "{open}/{total}", null when there is no resolvable thread. */
   chip: string | null
   chipTitle: string | null
@@ -227,11 +238,20 @@ export function commentsCell(threads: Pick<Thread, 'resolvable' | 'resolved' | '
   const drafts: CommentsCell['drafts'] =
     draftCount > 0 ? { count: draftCount, label: draftCount === 1 ? 'draft' : 'drafts', title: 'Your drafts, not posted yet' } : null
   const list = threads.filter((t) => t.resolvable)
-  if (list.length === 0) return { chip: null, chipTitle: null, tone: null, detail: 'No threads', drafts, sort: null }
+  if (list.length === 0) return { segments: [], chip: null, chipTitle: null, tone: null, detail: 'No threads', drafts, sort: null }
   const open = list.filter((t) => !t.resolved).length
   const offFile = list.filter((t) => t.position === null).length
+  const count = (onFile: boolean, resolved: boolean): number => list.filter((t) => (t.position !== null) === onFile && t.resolved === resolved).length
+  const parts: [CommentSegment['key'], string, number][] = [
+    ['file-open', 'Files · open', count(true, false)],
+    ['file-resolved', 'Files · resolved', count(true, true)],
+    ['root-open', 'Root · open', count(false, false)],
+    ['root-resolved', 'Root · resolved', count(false, true)]
+  ]
+  const segments = parts.filter(([, , n]) => n > 0).map(([key, label, n]) => ({ key, count: n, title: `${label} · ${n}` }))
   const detail = `${open > 0 ? `${open} open, ${list.length - open} resolved` : 'all resolved'}${offFile > 0 ? `, ${offFile} on the change request, not on a file` : ''}`
   return {
+    segments,
     chip: `${open}/${list.length}`,
     chipTitle: `${open} open of ${list.length} thread${list.length === 1 ? '' : 's'} on GitLab`,
     tone: open > 0 ? 'amber' : 'blue',

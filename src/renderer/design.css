@@ -1140,6 +1140,47 @@ table.diff td.ln:first-child {
 .threadchip.blue {
   color: var(--accent);
 }
+/* The comments bar of the change request table: open threads are red and orange, resolved threads are green. Files come first, then the root of the change request. */
+.cbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 140px;
+}
+.cbar-track {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  height: 16px;
+}
+/* One bar for the files and one for the change request. Inside a bar, open and resolved touch each other. */
+.cgroup {
+  display: flex;
+  min-width: 18px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+.cseg {
+  min-width: 18px;
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+.cseg.file-open {
+  background: #a8514a;
+}
+.cseg.root-open {
+  background: #a8672f;
+}
+.cseg.file-resolved {
+  background: #3a7d52;
+}
+.cseg.root-resolved {
+  background: #3b756f;
+}
 
 /* the find bar of the file panel, and the marks of its matches */
 .findbar {

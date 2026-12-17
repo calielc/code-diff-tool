@@ -266,10 +266,10 @@ test('the table has the columns, summary, stack pills, your review cells and the
   await expect(await review(26)).toContainText('✓ Approved by you')
   expect(await buttons(26)).toEqual(['Submit review', 'Revoke approval'])
 
-  // Comments: the short text only, and a dash when there is none.
+  // Comments: a bar with the counts, and a dash when there is none.
   const open21 = await cell(page, 21, 'Comments')
-  await expect(open21).toContainText('1/1')
-  await expect(open21).toContainText('1 open, 0 resolved')
+  await expect(open21.locator('.cbar')).toHaveAttribute('aria-label', '1 open of 1 thread on GitLab')
+  await expect(open21.locator('.cseg')).toHaveText(['1'])
   await expect(await cell(page, 22, 'Comments')).toHaveText('–')
 
   // A click on a header sorts by it.

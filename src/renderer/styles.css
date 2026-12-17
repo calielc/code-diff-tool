@@ -1444,7 +1444,45 @@ tr.minegroup button.link {
 }
 .localitem {
   display: grid;
-  grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  row-gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.localitem .localpick {
+  min-width: 0;
+}
+.localbranch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.localuncommitted {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.localbase,
+.localitem .localpath {
+  grid-column: 1 / -1;
+  padding-left: 24px;
+}
+.localbase {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.localbase select {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.localhead {
+  padding-bottom: 6px;
 }
 .localhead strong {
   white-space: nowrap;

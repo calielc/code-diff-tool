@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { registerAppHandlers } from './ipc/app'
@@ -129,9 +129,14 @@ if (!app.requestSingleInstanceLock()) {
     const showMenu = async (): Promise<void> =>
       buildMenu(liveMain, await currentTheme(), (id) => void setTheme(id).then(showMenu), {
         on: controlRunning(),
-        toggle: (on) => void setControl(on, liveMain).then(showMenu)
+        toggle: (on) => void setControl(on, liveMain).then(afterControl)
       })
-    void applyControl(liveMain).then(showMenu)
+    // A failed start saves the choice as off. The menu then shows what runs, and a dialog says why.
+    const afterControl = async (error: string | null): Promise<void> => {
+      await showMenu()
+      if (error) dialog.showErrorBox('Claude cannot control this window', error)
+    }
+    void applyControl(liveMain).then(afterControl)
     registerThemeHandlers(() => void showMenu())
     registerPrefsHandlers()
     registerViewedHandlers()

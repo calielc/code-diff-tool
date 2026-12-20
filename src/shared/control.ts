@@ -396,6 +396,8 @@ export interface ControlInfo {
   pid: number
 }
 
+/** The name of the data folder of the app, which Electron takes from `productName` in package.json. The bridge cannot ask Electron, so it builds the path with this name. */
+export const APP_DATA_NAME = 'Code Diff Tool'
 export const CONTROL_FILE = 'control.json'
 
 export function parseControlInfo(text: string): ControlInfo | null {

@@ -58,6 +58,12 @@ describe('the control server', () => {
     if (process.platform !== 'win32') expect(statSync(s.info.endpoint).mode & 0o777).toBe(0o600)
   })
 
+  it('names the socket with nothing from the token', async () => {
+    const s = await start()
+    expect(s.info.endpoint).not.toContain(s.info.token.slice(0, 12))
+    expect(s.info.endpoint).toMatch(/codediff-[0-9a-f]{16}/)
+  })
+
   it('relays a request with the right token and gives the answer', async () => {
     const s = await start()
     relay.mockResolvedValueOnce({ files: 4 })

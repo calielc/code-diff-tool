@@ -1,7 +1,17 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { handleRpc, parseControlInfo, PROMPTS, TOOLS, toolByName } from '../src/shared/control'
+import { APP_DATA_NAME, handleRpc, parseControlInfo, PROMPTS, TOOLS, toolByName } from '../src/shared/control'
 
 const call = vi.fn(async (_tool: string, _args: Record<string, unknown>): Promise<unknown> => ({ ok: true }))
+
+describe('the data folder name', () => {
+  it('is the product name that Electron builds the data folder from, so the bridge finds control.json', () => {
+    const pkg = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8')) as { productName: string; build?: { productName?: string } }
+    expect(APP_DATA_NAME).toBe(pkg.productName)
+    if (pkg.build?.productName) expect(APP_DATA_NAME).toBe(pkg.build.productName)
+  })
+})
 
 describe('the tool list', () => {
   it('has unique names, an object schema and a description for each tool', () => {

@@ -88,6 +88,12 @@ describe('fileEdit', () => {
     expect(fileEdit(files, 'x.ts', false, 'r!1')).toMatchObject({ remove: [commitKey('x.ts', A), commitKey('x.ts', B)] })
   })
 
+  it('finds a renamed file by its old path, and marks it under its new path', () => {
+    const renamed = [{ id: 'mr:r!1|new/name.ts', mr: 'r!1', path: 'new/name.ts', oldPath: 'old/name.ts', commits: [{ sha: A, mark: A }] }]
+    expect(fileEdit(renamed, 'old/name.ts', true)).toEqual({ add: [commitKey('new/name.ts', A)], remove: [], files: 1 })
+    expect(fileEdit(renamed, 'new/name.ts', true)).toMatchObject({ files: 1 })
+  })
+
   it('marks the file itself when it has no commits', () => {
     expect(fileEdit(files, 'new.txt', true)).toMatchObject({ add: ['mr:r!1|new.txt'] })
   })

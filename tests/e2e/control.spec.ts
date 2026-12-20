@@ -11,7 +11,6 @@ let forge: FakeForge | undefined
 test.afterEach(async () => {
   await forge?.close()
   forge = undefined
-  delete process.env['CODEDIFF_CONTROL']
 })
 
 /** Calls a tool the way the MCP bridge does: the file in the data folder gives the socket and the token. */
@@ -35,10 +34,9 @@ function tool(env: Env, name: string, args: Record<string, unknown> = {}): Promi
 }
 
 async function start(extra: (env: Env) => Record<string, unknown> = () => ({})): Promise<{ page: Awaited<ReturnType<typeof home>>; env: Env }> {
-  process.env['CODEDIFF_CONTROL'] = '1'
   const env = makeEnv()
   seedReview(env, 'R-1')
-  const started = await launch(env, { ...mrFixture('team/backend/x', 12, env.shas.a, env.shas.b), ...extra(env) })
+  const started = await launch(env, { ...mrFixture('team/backend/x', 12, env.shas.a, env.shas.b), ...extra(env) }, { CODEDIFF_CONTROL: '1' })
   forge = started.forge
   return { page: await home(started.app), env }
 }

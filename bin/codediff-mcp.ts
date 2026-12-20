@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { handleRpc, parseControlInfo, CONTROL_FILE, type ControlResponse } from '../src/shared/control.ts'
+import { handleRpc, parseControlInfo, APP_DATA_NAME, CONTROL_FILE, type ControlResponse } from '../src/shared/control.ts'
 
 const REQUEST_TIMEOUT_MS = 20_000
 const NOT_RUNNING =
@@ -16,7 +16,7 @@ const NOT_RUNNING =
 function infoPath(): string {
   const override = process.env['CODEDIFF_CONTROL_FILE']
   if (override) return override
-  const name = 'Code Diff Tool'
+  const name = APP_DATA_NAME
   if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', name, CONTROL_FILE)
   if (process.platform === 'win32') return join(process.env['APPDATA'] ?? join(homedir(), 'AppData', 'Roaming'), name, CONTROL_FILE)
   return join(process.env['XDG_CONFIG_HOME'] ?? join(homedir(), '.config'), name, CONTROL_FILE)
@@ -60,6 +60,12 @@ async function callApp(tool: string, args: Record<string, unknown>): Promise<unk
 }
 
 const lines = createInterface({ input: process.stdin })
+// The calls that wait for an answer from the app. A client that closes stdin right after a request still gets the answer.
+let pending = 0
+let inputClosed = false
+const exitWhenDone = (): void => {
+  if (inputClosed && pending === 0) process.exit(0)
+}
 lines.on('line', (line) => {
   if (line.trim() === '') return
   let message: unknown
@@ -69,9 +75,18 @@ lines.on('line', (line) => {
     process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }) + '\n')
     return
   }
-  void handleRpc(message, callApp).then((answer) => {
-    if (answer) process.stdout.write(JSON.stringify(answer) + '\n')
-  })
+  pending++
+  void handleRpc(message, callApp)
+    .then((answer) => {
+      if (answer) process.stdout.write(JSON.stringify(answer) + '\n')
+    })
+    .finally(() => {
+      pending--
+      exitWhenDone()
+    })
 })
-// A client that closes stdin is done, so the bridge ends with it.
-lines.on('close', () => process.exit(0))
+// A client that closes stdin is done, so the bridge ends when the last answer is written.
+lines.on('close', () => {
+  inputClosed = true
+  exitWhenDone()
+})

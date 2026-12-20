@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +12,13 @@ vi.mock('electron', () => ({
   BrowserWindow: class {}
 }))
 
-const { makeRelay, registerControlHandlers, controlWanted } = await import('../src/main/ipc/control')
+vi.mock('../src/main/services/control-server', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/main/services/control-server')>()
+  return { ...real, startControlServer: vi.fn(real.startControlServer) }
+})
+
+const { makeRelay, registerControlHandlers, controlWanted, applyControl, setControl, stopControl, controlRunning } = await import('../src/main/ipc/control')
+const { startControlServer } = await import('../src/main/services/control-server')
 const { writeAppState } = await import('../src/main/services/app-state')
 
 type Win = Parameters<typeof makeRelay>[0] extends () => infer W ? NonNullable<W> : never
@@ -27,6 +33,62 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(world.folder, { recursive: true, force: true })
   vi.useRealTimers()
+})
+
+describe('the on and off switch', () => {
+  const win = (): Win => windowWith(vi.fn())
+  const infoFile = (): string => join(world.folder, 'control.json')
+
+  afterEach(async () => {
+    await stopControl()
+    vi.mocked(startControlServer).mockClear()
+  })
+
+  it('starts the server when it is turned on, writes control.json, and removes it when it is turned off', async () => {
+    await setControl(true, win)
+    expect(controlRunning()).toBe(true)
+    expect(existsSync(infoFile())).toBe(true)
+    await setControl(false, win)
+    expect(controlRunning()).toBe(false)
+    expect(existsSync(infoFile())).toBe(false)
+  })
+
+  it('keeps the choice in the saved state', async () => {
+    await setControl(true, win)
+    expect(await controlWanted()).toBe(true)
+    await setControl(false, win)
+    expect(await controlWanted()).toBe(false)
+  })
+
+  it('starts one server when two calls come at the same time', async () => {
+    vi.stubEnv('CODEDIFF_CONTROL', '1')
+    await Promise.all([applyControl(win), applyControl(win), applyControl(win)])
+    expect(startControlServer).toHaveBeenCalledTimes(1)
+    expect(controlRunning()).toBe(true)
+  })
+
+  it('ends with the server off when it is turned on and off at once', async () => {
+    await Promise.all([setControl(true, win), setControl(false, win)])
+    expect(controlRunning()).toBe(false)
+    expect(existsSync(infoFile())).toBe(false)
+  })
+
+  it('turns the choice off and gives the error when the server cannot start', async () => {
+    vi.mocked(startControlServer).mockRejectedValueOnce(new Error('EACCES: the temp folder is not writable'))
+    const error = await setControl(true, win)
+    expect(error).toContain('EACCES')
+    expect(controlRunning()).toBe(false)
+    expect(await controlWanted()).toBe(false)
+    expect(await setControl(true, win)).toBeNull()
+    expect(controlRunning()).toBe(true)
+  })
+
+  it('stops the server and removes its files', async () => {
+    await setControl(true, win)
+    await stopControl()
+    expect(controlRunning()).toBe(false)
+    expect(existsSync(infoFile())).toBe(false)
+  })
 })
 
 describe('makeRelay', () => {

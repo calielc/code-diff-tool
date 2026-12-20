@@ -83,6 +83,28 @@ describe('the control server', () => {
     expect(relay).not.toHaveBeenCalled()
   })
 
+  it('answers a line that is JSON but not a request, and keeps serving', async () => {
+    const s = await start()
+    const answers = await ask(s.info.endpoint, ['null', '[]', '7', '"x"', req({}, s.info.token)])
+    for (const a of answers.slice(0, 4)) expect(a).toMatchObject({ ok: false, error: expect.stringContaining('not a JSON object') })
+    expect(answers[4]).toMatchObject({ ok: true })
+    expect(relay).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes a connection that sends more than 256 KB with no newline, and keeps serving', async () => {
+    const s = await start()
+    const closed = await new Promise<boolean>((resolve, reject) => {
+      const socket = createConnection(s.info.endpoint)
+      socket.on('error', () => undefined) // the server may reset the connection while the data is still being sent
+      socket.on('close', () => resolve(true))
+      socket.on('connect', () => socket.write('x'.repeat(300 * 1024)))
+      setTimeout(() => reject(new Error('the server kept the connection open')), 5000)
+    })
+    expect(closed).toBe(true)
+    const [a] = await ask(s.info.endpoint, [req({}, s.info.token)])
+    expect(a).toMatchObject({ ok: true })
+  })
+
   it('gives the error of the relay as text', async () => {
     const s = await start()
     relay.mockRejectedValueOnce(new Error('No review is open.'))

@@ -25,6 +25,9 @@ import type { ReviewCtx } from './features/review-context'
 // from the state that the window holds now. The open review publishes itself, and the tools read it through `active`.
 
 let active: (() => ReviewCtx) | null = null
+/** The most paths that a bulk viewed call lists back, and the most comments that one call may add. */
+const MAX_LISTED_PATHS = 200
+const MAX_COMMENTS = 100
 
 /** The open review calls this when it mounts, with a function that gives its newest state, and calls it with null when it goes away. */
 export function setActiveReview(get: (() => ReviewCtx) | null): void {
@@ -154,6 +157,8 @@ export async function runTool(tool: string, args: Record<string, unknown>): Prom
       const r = review()
       commitsReady(r)
       const mr = a['mr'] as string | undefined
+      if (mr !== undefined && !(mr in r.control.order))
+        throw new Error(`No change ${mr} in the open review. The changes are: ${Object.keys(r.control.order).join(', ')}.`)
       const { dated } = await commitMeta(r, mr)
       if (Object.keys(dated).length === 0) throw new Error('The dates of the commits could not be read. A change with no local clone has no commit dates.')
       const shas = new Set<string>()
@@ -206,13 +211,13 @@ export async function runTool(tool: string, args: Record<string, unknown>): Prom
       const on = a['viewed'] !== false
       const edit = filesEdit(r.control.files, picks, on)
       r.control.edit(edit.add, edit.remove)
-      return { viewed: on, files: edit.files, paths: picks.map((p) => p.path).slice(0, 200), more: Math.max(0, picks.length - 200) }
+      return { viewed: on, files: edit.files, paths: picks.map((p) => p.path).slice(0, MAX_LISTED_PATHS), more: Math.max(0, picks.length - MAX_LISTED_PATHS) }
     }
     case 'add_draft_comments': {
       const a = readArgs(args, { comments: 'array' }, ['comments'])
       const list = a['comments'] as unknown[]
       if (list.length === 0) throw new Error('comments is empty.')
-      if (list.length > 100) throw new Error('At most 100 comments in one call.')
+      if (list.length > MAX_COMMENTS) throw new Error(`At most ${MAX_COMMENTS} comments in one call.`)
       const r = review()
       const open = parseFileId(nav.current.file)
       // Every comment is built first, so one bad comment saves none.
@@ -285,9 +290,7 @@ export async function runTool(tool: string, args: Record<string, unknown>): Prom
       const saved = readPref(HOME, key, (v) => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}))
       const old = typeof saved['filters'] === 'object' && saved['filters'] !== null ? (saved['filters'] as Record<string, unknown>) : {}
       applyPref(HOME, key, { ...saved, filters: { ...old, ...patch } })
-      if (a['show'] !== false) {
-        applyPref(HOME, 'tab', role)
-      }
+      if (a['show'] !== false) applyPref(HOME, 'tab', role)
       const onHome = nav.current.screen === 'home'
       return {
         list: a['list'],
@@ -338,8 +341,10 @@ export async function runTool(tool: string, args: Record<string, unknown>): Prom
       const added = await api.reviews.addTo({ slug: found.slug, urls: changes.text, issues: (issues as string[]).join('\n') })
       if (!added.ok) throw new Error(added.error)
       // An open review holds the old list of changes until it is built again.
-      const isOpen = open === found.slug && active !== null
-      if (isOpen) active!().reload(true) // the list of changes changed, so the screen starts again
+      const openReview = open === found.slug && active !== null ? active() : null
+      const isOpen = openReview !== null
+      // The list of changes changed, so the screen starts again.
+      openReview?.reload(true)
       if (a['open'] === true && !isOpen) await showReview(found.slug)
       return {
         review: found.slug,

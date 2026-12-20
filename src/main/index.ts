@@ -127,8 +127,8 @@ if (!app.requestSingleInstanceLock()) {
     registerIssueHandlers()
     registerUpdateHandlers(stopWork)
     main = createWindow()
-    // The Theme menu marks the saved theme. A choice from the menu or from the page saves it, tells the windows and marks the menu again.
     registerControlHandlers()
+    // The Theme menu marks the saved theme. A choice from the menu or from the page saves it, tells the windows and marks the menu again.
     const showMenu = async (): Promise<void> =>
       buildMenu(liveMain, await currentTheme(), (id) => void setTheme(id).then(showMenu), {
         on: controlRunning(),

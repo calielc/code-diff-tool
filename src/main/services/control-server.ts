@@ -40,7 +40,10 @@ export async function startControlServer(opts: { infoFile: string; relay: Relay;
   const answer = async (line: string): Promise<ControlResponse> => {
     let req: Partial<ControlRequest>
     try {
-      req = JSON.parse(line) as Partial<ControlRequest>
+      const parsed: unknown = JSON.parse(line)
+      // `null`, a number, a string or a list is JSON but not a request, and `null` has no `id` to read.
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return { id: 0, ok: false, error: 'The request is not a JSON object.' }
+      req = parsed as Partial<ControlRequest>
     } catch {
       return { id: 0, ok: false, error: 'The request is not JSON.' }
     }
@@ -72,9 +75,12 @@ export async function startControlServer(opts: { infoFile: string; relay: Relay;
         const line = buffer.slice(0, at)
         buffer = buffer.slice(at + 1)
         if (line.trim() === '') continue
-        void answer(line).then((res) => {
-          if (!socket.destroyed) socket.write(JSON.stringify(res) + '\n')
-        })
+        void answer(line)
+          .then((res) => {
+            if (!socket.destroyed) socket.write(JSON.stringify(res) + '\n')
+          })
+          // A result that cannot be written as JSON must not become an unhandled rejection. The client gets a closed connection.
+          .catch(() => socket.destroy())
       }
     })
   })

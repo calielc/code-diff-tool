@@ -74,6 +74,7 @@ export function formatFile(file: FileObject, from = 1, to?: number): { text: str
   const start = Math.max(1, Math.floor(from))
   const end = Math.min(total, Math.floor(to ?? start + MAX_FILE_LINES - 1), start + MAX_FILE_LINES - 1)
   if (start > total) return { error: `${file.path} has ${total} lines, so it has no line ${start}.` }
+  if (to !== undefined && Math.floor(to) < start) return { error: `to (${Math.floor(to)}) is before from (${start}).` }
   const width = String(end).length
   const text = file.lines
     .slice(start - 1, end)

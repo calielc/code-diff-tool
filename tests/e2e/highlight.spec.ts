@@ -132,7 +132,8 @@ test.describe.serial('syntax colours in the diff', () => {
   })
 
   test('Ctrl or Cmd+F finds text in the code of the open file, marks every match even across coloured pieces, and Escape clears the marks', async () => {
-    const marked = (): Promise<string[]> => page.evaluate(() => [...(CSS.highlights.get('find') ?? [])].map((r) => (r as unknown as Range).toString()))
+    const marked = (slot = 0): Promise<string[]> =>
+      page.evaluate((name) => [...(CSS.highlights.get(name) ?? [])].map((r) => (r as unknown as Range).toString()), `find-${slot}`)
     await page.getByTestId('file-src/calc.ts').click()
     await page.getByTestId('layout-inline').click()
 
@@ -162,8 +163,32 @@ test.describe.serial('syntax colours in the diff', () => {
     await expect(page.getByTestId('find-count')).toHaveText('No matches')
     expect(await marked()).toEqual([])
 
+    // Act and assert: a second search has its own colour, its own counter and its own options, and the first one is not changed
+    await page.getByTestId('find-input').first().fill('add')
+    await page.getByTestId('find-add').click()
+    await expect(page.getByTestId('find-input')).toHaveCount(2)
+    await expect(page.getByTestId('find-input').nth(1)).toBeFocused()
+    await page.keyboard.type('EXPORT')
+    await expect.poll(async () => (await marked(1)).length).toBeGreaterThan(0)
+    expect((await marked(0)).every((t) => t === 'add')).toBe(true)
+    await page.getByTestId('find-case').nth(1).click()
+    await expect(page.getByTestId('find-count').nth(1)).toHaveText('No matches')
+    await page.getByTestId('find-case').nth(1).click()
+    await page.getByTestId('find-word').nth(1).click()
+    await expect.poll(async () => (await marked(1)).length).toBeGreaterThan(0)
+
+    // Assert: Enter in the second search steps only that search
+    const firstCount = await page.getByTestId('find-count').first().textContent()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('find-count').first()).toHaveText(firstCount ?? '')
+
+    // Act and assert: removing the second search clears its marks only
+    await page.getByTestId('find-remove').nth(1).click()
+    await expect(page.getByTestId('find-input')).toHaveCount(1)
+    expect(await marked(1)).toEqual([])
+    expect((await marked(0)).length).toBeGreaterThan(0)
+
     // Act and assert: Escape closes the bar and clears the marks
-    await page.getByTestId('find-input').fill('add')
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('find-bar')).toHaveCount(0)
     expect(await marked()).toEqual([])

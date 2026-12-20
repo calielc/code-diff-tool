@@ -195,16 +195,19 @@ export function ReviewProvider(props: {
   const controlFiles = useMemo<ViewedFile[]>(
     () =>
       data.mrs.flatMap((m) => {
+        // A change whose commits could not be read (it has no local clone) still lists its files, with no commits, so a tool can mark each file as a whole.
         const cc = changeCommits[m.key]
-        if (!cc) return []
-        const at = new Map(cc.order.map((sha, i) => [sha, i]))
+        const at = new Map((cc?.order ?? []).map((sha, i) => [sha, i]))
         return m.files.map((file) => {
-          const shas = [...new Set([...(cc.files[file.path] ?? []), ...(cc.files[file.oldPath] ?? [])])].sort((x, y) => (at.get(x) ?? 0) - (at.get(y) ?? 0))
+          const shas = cc
+            ? [...new Set([...(cc.files[file.path] ?? []), ...(cc.files[file.oldPath] ?? [])])].sort((x, y) => (at.get(x) ?? 0) - (at.get(y) ?? 0))
+            : []
           return {
             id: viewedId(m.key, file.path),
             mr: m.key,
             path: file.path,
-            commits: shas.map((sha) => ({ sha, mark: cc.uncommitted?.sha === sha ? (cc.uncommitted.blobs[file.path] ?? sha) : sha }))
+            oldPath: file.oldPath,
+            commits: shas.map((sha) => ({ sha, mark: cc?.uncommitted?.sha === sha ? (cc.uncommitted.blobs[file.path] ?? sha) : sha }))
           }
         })
       }),

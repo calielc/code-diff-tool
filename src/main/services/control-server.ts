@@ -16,9 +16,9 @@ export interface ControlServer {
 /** A request line longer than this is refused, so a bad client cannot make the app hold a huge string. */
 const MAX_LINE = 256 * 1024
 
-/** The socket path of this run. A macOS socket path is short, so it lives in the temp folder and not in the data folder. */
-export function endpointFor(token: string): string {
-  const name = `codediff-${token.slice(0, 12)}`
+/** The socket path of this run. A macOS socket path is short, so it lives in the temp folder and not in the data folder. The name is random and shares nothing with the token, because anyone can list the temp folder. */
+export function newEndpoint(): string {
+  const name = `codediff-${randomBytes(8).toString('hex')}`
   return process.platform === 'win32' ? `\\\\.\\pipe\\${name}` : join(tmpdir(), `${name}.sock`)
 }
 
@@ -34,7 +34,7 @@ const sameToken = (a: string, b: string): boolean => {
  */
 export async function startControlServer(opts: { infoFile: string; relay: Relay; token?: string; endpoint?: string }): Promise<ControlServer> {
   const token = opts.token ?? randomBytes(32).toString('hex')
-  const endpoint = opts.endpoint ?? endpointFor(token)
+  const endpoint = opts.endpoint ?? newEndpoint()
   const sockets = new Set<Socket>()
 
   const answer = async (line: string): Promise<ControlResponse> => {
@@ -87,10 +87,16 @@ export async function startControlServer(opts: { infoFile: string; relay: Relay;
 
   // A socket file that a crashed run left behind would stop the start.
   if (process.platform !== 'win32') await rm(endpoint, { force: true })
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(endpoint, resolve)
-  })
+  // The socket file is made with the umask of the process. A strict umask while it binds keeps it private from the first moment, with no gap before the chmod.
+  const oldMask = process.platform === 'win32' ? null : process.umask(0o177)
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(endpoint, resolve)
+    })
+  } finally {
+    if (oldMask !== null) process.umask(oldMask)
+  }
   if (process.platform !== 'win32') await chmod(endpoint, 0o600)
 
   const info: ControlInfo = { endpoint, token, pid: process.pid }

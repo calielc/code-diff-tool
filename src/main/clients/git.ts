@@ -18,7 +18,8 @@ export const missingFolderMessage = (dir: string): string =>
 async function git(cwd: string, args: string[], allowFail = false, env?: Record<string, string>): Promise<{ code: number; stdout: string }> {
   // A folder that is gone makes the launch fail with ENOENT, which reads as a missing git. Name the folder instead.
   if (!existsSync(cwd)) throw new GitError(missingFolderMessage(cwd))
-  const r = await run('git', args, { cwd, env })
+  // A repo can set `core.fsmonitor` to a program that git then runs on a read of the work tree. The folder may come from a tool call, so that setting is off.
+  const r = await run('git', ['-c', 'core.fsmonitor=false', ...args], { cwd, env })
   if (r.canceled) throw new GitError('Canceled.')
   if (r.timedOut) throw new GitError(timeoutMessage(`git ${args.join(' ')}`, DEFAULT_TIMEOUT_MS))
   if (r.launchError) throw new GitError(`'git' could not start: ${r.launchError}`)

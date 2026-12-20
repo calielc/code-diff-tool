@@ -7,6 +7,8 @@ export interface ViewedFile {
   id: string
   mr: string
   path: string
+  /** The path before a rename. A tool may name the file by it, as `get_diff` allows. */
+  oldPath?: string
   /** The commits of the file, oldest first. `mark` is the id that the viewed mark uses. It differs from `sha` only for uncommitted work. */
   commits: { sha: string; mark: string }[]
 }
@@ -86,7 +88,7 @@ export function commitEdit(files: ViewedFile[], sha: string, on: boolean, mr?: s
 
 /** The marks to add or remove for one file. A file with commits gets a mark on each commit. A file with none gets a mark on itself. */
 export function fileEdit(files: ViewedFile[], path: string, on: boolean, mr?: string): MarkEdit | { error: string } {
-  const hits = files.filter((f) => f.path === path && (mr === undefined || f.mr === mr))
+  const hits = files.filter((f) => (f.path === path || f.oldPath === path) && (mr === undefined || f.mr === mr))
   if (hits.length === 0) return { error: `No file ${path} in the open review.` }
   if (hits.length > 1) return { error: `${path} is in more than one change (${hits.map((f) => f.mr).join(', ')}). Say which one with mr.` }
   const f = hits[0]

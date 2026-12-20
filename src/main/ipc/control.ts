@@ -58,26 +58,48 @@ export async function controlWanted(): Promise<boolean> {
 
 export const controlRunning = (): boolean => server !== null
 
-/** Starts or stops the server to match the wish. It writes `control.json` in the data folder while it runs. */
-export async function applyControl(getWindow: () => BrowserWindow | null): Promise<void> {
+// The start of the server is slow (it binds a socket), so two calls must not overlap. Each change of the server waits for the one before it.
+let turn: Promise<unknown> = Promise.resolve()
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const result = turn.then(job)
+  turn = result.catch(() => undefined)
+  return result
+}
+
+/**
+ * Starts or stops the server to match the wish. It writes `control.json` in the data folder while it runs.
+ * It gives back the text of an error when the server could not start, and null otherwise. A failed start also saves the choice as off,
+ * so the menu and the next start match what runs.
+ */
+export const applyControl = (getWindow: () => BrowserWindow | null): Promise<string | null> => inTurn(() => applyNow(getWindow))
+
+async function applyNow(getWindow: () => BrowserWindow | null): Promise<string | null> {
   const want = await controlWanted()
   if (want && !server) {
-    server = await startControlServer({ infoFile: join(app.getPath('userData'), CONTROL_FILE), relay: makeRelay(getWindow, waiting) })
+    try {
+      server = await startControlServer({ infoFile: join(app.getPath('userData'), CONTROL_FILE), relay: makeRelay(getWindow, waiting) })
+    } catch (e) {
+      await writeAppState({ control: false })
+      return `The server could not start, so the choice is off again. ${e instanceof Error ? e.message : String(e)}`
+    }
   } else if (!want && server) {
     const s = server
     server = null
     await s.close()
   }
+  return null
 }
 
 /** The menu item: saves the choice and applies it. */
-export async function setControl(on: boolean, getWindow: () => BrowserWindow | null): Promise<void> {
-  await writeAppState({ control: on })
-  await applyControl(getWindow)
-}
+export const setControl = (on: boolean, getWindow: () => BrowserWindow | null): Promise<string | null> =>
+  inTurn(async () => {
+    await writeAppState({ control: on })
+    return applyNow(getWindow)
+  })
 
-export const stopControl = async (): Promise<void> => {
-  const s = server
-  server = null
-  await s?.close()
-}
+export const stopControl = (): Promise<void> =>
+  inTurn(async () => {
+    const s = server
+    server = null
+    await s?.close()
+  })

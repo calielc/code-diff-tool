@@ -54,7 +54,40 @@ function talk(messages: object[], infoFile: string): Promise<Record<string, any>
   })
 }
 
+/** Sends one request, closes stdin at once, and gives what the bridge wrote and whether it ended by itself. */
+function pipeAndClose(message: object, infoFile: string): Promise<{ lines: string[]; code: number | null }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', join(__dirname, '..', 'bin', 'codediff-mcp.ts')], {
+      env: { ...process.env, CODEDIFF_CONTROL_FILE: infoFile },
+      stdio: ['pipe', 'pipe', 'pipe']
+    })
+    let out = ''
+    const timer = setTimeout(() => {
+      child.kill()
+      reject(new Error('the bridge did not end after stdin closed'))
+    }, 15_000)
+    child.stdout.on('data', (c: Buffer) => (out += c.toString()))
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      resolve({ lines: out.split('\n').filter((l) => l !== ''), code })
+    })
+    child.stdin.end(JSON.stringify(message) + '\n')
+  })
+}
+
 describe('the MCP bridge', () => {
+  it('writes the answer of a request that arrives just before stdin closes, then ends', async () => {
+    server = await startControlServer({ infoFile: join(dir, 'control.json'), relay })
+    const r = await pipeAndClose({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_state', arguments: {} } }, join(dir, 'control.json'))
+    expect(r.code).toBe(0)
+    expect(r.lines).toHaveLength(1)
+    const answer = JSON.parse(r.lines[0]!) as { id: number; result: { isError?: boolean; content: { text: string }[] } }
+    expect(answer.id).toBe(1)
+    expect(answer.result.isError).not.toBe(true)
+    expect(answer.result.content[0]!.text).toContain('home')
+    expect(relay).toHaveBeenCalledWith('get_state', {})
+  })
+
   it('serves the handshake and the tool list with no app running', async () => {
     const out = await talk(
       [

@@ -1182,27 +1182,120 @@ table.diff td.ln:first-child {
   background: #3b756f;
 }
 
-/* the find bar of the file panel, and the marks of its matches */
+/* the find bar of the file panel, and the marks of its matches. Each search has its own colour. */
 .findbar {
+  --find-0: var(--warn);
+  --find-1: #98c379;
+  --find-2: #61afef;
+  --find-3: #e06c9f;
+  --find-4: #e5a07b;
+  --find-5: #b48ead;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 6px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
-.findbar input {
+.findrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.findrow input {
   flex: 0 1 280px;
 }
-.findbar button {
+.findrow button {
   padding: 1px 8px;
+  white-space: nowrap;
 }
-::highlight(find) {
+.findrow button.findtoggle {
+  min-width: 30px;
+  font-weight: 600;
+}
+.findrow button.findtoggle.on {
+  background: color-mix(in srgb, var(--accent, #5b8def) 35%, transparent);
+  border-color: var(--accent, #5b8def);
+}
+.findswatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.findcount {
+  min-width: 76px;
+  text-align: right;
+}
+.findtail {
+  display: flex;
+  gap: 6px;
+  min-width: 118px;
+}
+.find-color-0 {
+  background: var(--find-0, #888);
+}
+.find-color-1 {
+  background: var(--find-1, #888);
+}
+.find-color-2 {
+  background: var(--find-2, #888);
+}
+.find-color-3 {
+  background: var(--find-3, #888);
+}
+.find-color-4 {
+  background: var(--find-4, #888);
+}
+.find-color-5 {
+  background: var(--find-5, #888);
+}
+::highlight(find-0) {
   background: color-mix(in srgb, var(--warn) 35%, transparent);
   color: inherit;
 }
-::highlight(find-current) {
+::highlight(find-current-0) {
   background: color-mix(in srgb, var(--warn) 75%, transparent);
+  color: inherit;
+}
+::highlight(find-1) {
+  background: color-mix(in srgb, #98c379 35%, transparent);
+  color: inherit;
+}
+::highlight(find-current-1) {
+  background: color-mix(in srgb, #98c379 75%, transparent);
+  color: inherit;
+}
+::highlight(find-2) {
+  background: color-mix(in srgb, #61afef 35%, transparent);
+  color: inherit;
+}
+::highlight(find-current-2) {
+  background: color-mix(in srgb, #61afef 75%, transparent);
+  color: inherit;
+}
+::highlight(find-3) {
+  background: color-mix(in srgb, #e06c9f 35%, transparent);
+  color: inherit;
+}
+::highlight(find-current-3) {
+  background: color-mix(in srgb, #e06c9f 75%, transparent);
+  color: inherit;
+}
+::highlight(find-4) {
+  background: color-mix(in srgb, #e5a07b 35%, transparent);
+  color: inherit;
+}
+::highlight(find-current-4) {
+  background: color-mix(in srgb, #e5a07b 75%, transparent);
+  color: inherit;
+}
+::highlight(find-5) {
+  background: color-mix(in srgb, #b48ead 35%, transparent);
+  color: inherit;
+}
+::highlight(find-current-5) {
+  background: color-mix(in srgb, #b48ead 75%, transparent);
   color: inherit;
 }
 

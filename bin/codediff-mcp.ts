@@ -47,7 +47,13 @@ async function callApp(tool: string, args: Record<string, unknown>): Promise<unk
       buffer += chunk
       const at = buffer.indexOf('\n')
       if (at < 0) return
-      const res = JSON.parse(buffer.slice(0, at)) as ControlResponse
+      let res: ControlResponse
+      try {
+        res = JSON.parse(buffer.slice(0, at)) as ControlResponse
+      } catch {
+        finish(new Error('The app sent an answer that is not JSON.'))
+        return
+      }
       finish(res.ok ? null : new Error(res.error), res.ok ? res.result : undefined)
     })
   })

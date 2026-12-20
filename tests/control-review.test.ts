@@ -107,6 +107,13 @@ describe('formatFile', () => {
     expect(formatFile(file('a.ts', [], { lines: ['x'] }), 5)).toMatchObject({ error: expect.stringContaining('no line 5') })
   })
 
+  it('refuses an end that is before the start', () => {
+    const f = file('a.ts', [], { lines: ['one', 'two', 'three'] })
+    expect(formatFile(f, 3, 1)).toMatchObject({ error: expect.stringContaining('before from') })
+    expect(formatFile(f, 1, 0)).toMatchObject({ error: expect.stringContaining('before from') })
+    expect(formatFile(f, 2, 2)).toMatchObject({ text: '2 | two' })
+  })
+
   it('gives at most 1500 lines at a time', () => {
     const f = file('long.ts', [], { lines: Array.from({ length: 4000 }, (_, i) => `l${i}`) })
     expect(formatFile(f, 1, 4000)).toMatchObject({ from: 1, to: 1500, total: 4000 })

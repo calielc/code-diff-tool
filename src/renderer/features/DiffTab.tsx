@@ -38,6 +38,8 @@ import { ViewControls, type LayoutName } from './ViewControls'
 import { Code, SyntaxNotice } from '../highlight/Code'
 import { ImageDiff } from './ImageDiff'
 import { FindBar } from './FindBar'
+import { ChangeMap } from './ChangeMap'
+import { changeBlocks, finalBlocks } from '@shared/change-runs'
 import { useFileHighlight } from '../highlight/useFileHighlight'
 import { useReview } from './review-context'
 import { SubmitDialog, reviewable } from './SubmitDialog'
@@ -841,6 +843,7 @@ export function DiffTab(props: {
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [toggleExpanded])
+  const [scrollBox, setScrollBox] = useState<HTMLDivElement | null>(null)
   /** Scroll to the next or the previous comment card in the open file. */
   const walk = useCallback((dir: 1 | -1) => {
     const box = document.querySelector('.rightscroll')
@@ -1199,78 +1202,81 @@ export function DiffTab(props: {
             </button>
           </div>
           {finding > 0 && view !== 'summarised' && <FindBar root={findRoot} focusToken={finding} onClose={() => setFinding(0)} />}
-          <div className="rightscroll">
-            {view === 'summarised' ? (
-              r.sections.document ? (
-                <SectionsView doc={r.sections.document} level="strict" indexHost={indexHost} onOpen={r.requestOpen} />
-              ) : (
-                <SectionsStatus state={r.sections} />
-              )
-            ) : (
-              <div className="filepanel">
-                <ConversationBox open items={threadItems} />
-                {threadItems.some((t) => t.threads.length > 0) && spanEntries.length > 0 && <div className="filesplit" />}
-                {spanNode && spanEntries.length > 0 ? (
-                  spanEntries.map((e, i) => (
-                    <LazyFile
-                      key={e.id}
-                      id={e.id}
-                      estimate={e.file.levels[level].hunks.flat().length * 20 + 80}
-                      first={i === 0 && !threadItems.some((t) => t.threads.length > 0)}
-                    >
-                      <FileBody
-                        entry={e}
-                        level={level}
-                        generatedShown={showGenerated.has(e.id)}
-                        onShowGenerated={() => setShowGenerated((s) => new Set(s).add(e.id))}
-                        viewed={viewed.has(e.id)}
-                        onViewed={(on) => toggleViewed([e], on)}
-                        focusLine={e.id === current?.id ? focusLine : null}
-                        layout={layout}
-                        onLayout={setLayout}
-                        imageView={imageView}
-                        onImageView={setImageView}
-                        wrap={wrap}
-                        onWrap={setWrap}
-                        context={context}
-                        onContext={setContext}
-                        commentFilter={commentFilter}
-                        commit={commitSel?.id === e.id ? commitSel.sha : null}
-                        unviewedOnly={compare === 'unviewed'}
-                        onCommit={(sha) => setCommitSel(sha ? { id: e.id, sha } : null)}
-                      />
-                    </LazyFile>
-                  ))
-                ) : current ? (
-                  <FileBody
-                    key={current.id}
-                    entry={current}
-                    level={level}
-                    generatedShown={showGenerated.has(current.id)}
-                    onShowGenerated={() => setShowGenerated((s) => new Set(s).add(current.id))}
-                    viewed={viewed.has(current.id)}
-                    onViewed={(on) => toggleViewed([current], on)}
-                    focusLine={focusLine}
-                    layout={layout}
-                    onLayout={setLayout}
-                    imageView={imageView}
-                    onImageView={setImageView}
-                    wrap={wrap}
-                    onWrap={setWrap}
-                    context={context}
-                    onContext={setContext}
-                    commentFilter={commentFilter}
-                    commit={commit}
-                    unviewedOnly={compare === 'unviewed'}
-                    onCommit={(sha) => setCommitSel(sha && current ? { id: current.id, sha } : null)}
-                  />
+          <div className="scrollarea">
+            <div className="rightscroll" ref={setScrollBox}>
+              {view === 'summarised' ? (
+                r.sections.document ? (
+                  <SectionsView doc={r.sections.document} level="strict" indexHost={indexHost} onOpen={r.requestOpen} />
                 ) : (
-                  <p className="muted center" data-testid="no-files">
-                    {all.length === 0 ? 'No changed files.' : 'No file to show at this noise level.'}
-                  </p>
-                )}
-              </div>
-            )}
+                  <SectionsStatus state={r.sections} />
+                )
+              ) : (
+                <div className="filepanel">
+                  <ConversationBox open items={threadItems} />
+                  {threadItems.some((t) => t.threads.length > 0) && spanEntries.length > 0 && <div className="filesplit" />}
+                  {spanNode && spanEntries.length > 0 ? (
+                    spanEntries.map((e, i) => (
+                      <LazyFile
+                        key={e.id}
+                        id={e.id}
+                        estimate={e.file.levels[level].hunks.flat().length * 20 + 80}
+                        first={i === 0 && !threadItems.some((t) => t.threads.length > 0)}
+                      >
+                        <FileBody
+                          entry={e}
+                          level={level}
+                          generatedShown={showGenerated.has(e.id)}
+                          onShowGenerated={() => setShowGenerated((s) => new Set(s).add(e.id))}
+                          viewed={viewed.has(e.id)}
+                          onViewed={(on) => toggleViewed([e], on)}
+                          focusLine={e.id === current?.id ? focusLine : null}
+                          layout={layout}
+                          onLayout={setLayout}
+                          imageView={imageView}
+                          onImageView={setImageView}
+                          wrap={wrap}
+                          onWrap={setWrap}
+                          context={context}
+                          onContext={setContext}
+                          commentFilter={commentFilter}
+                          commit={commitSel?.id === e.id ? commitSel.sha : null}
+                          unviewedOnly={compare === 'unviewed'}
+                          onCommit={(sha) => setCommitSel(sha ? { id: e.id, sha } : null)}
+                        />
+                      </LazyFile>
+                    ))
+                  ) : current ? (
+                    <FileBody
+                      key={current.id}
+                      entry={current}
+                      level={level}
+                      generatedShown={showGenerated.has(current.id)}
+                      onShowGenerated={() => setShowGenerated((s) => new Set(s).add(current.id))}
+                      viewed={viewed.has(current.id)}
+                      onViewed={(on) => toggleViewed([current], on)}
+                      focusLine={focusLine}
+                      layout={layout}
+                      onLayout={setLayout}
+                      imageView={imageView}
+                      onImageView={setImageView}
+                      wrap={wrap}
+                      onWrap={setWrap}
+                      context={context}
+                      onContext={setContext}
+                      commentFilter={commentFilter}
+                      commit={commit}
+                      unviewedOnly={compare === 'unviewed'}
+                      onCommit={(sha) => setCommitSel(sha && current ? { id: current.id, sha } : null)}
+                    />
+                  ) : (
+                    <p className="muted center" data-testid="no-files">
+                      {all.length === 0 ? 'No changed files.' : 'No file to show at this noise level.'}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+            {scrollBox && view !== 'summarised' && <ChangeMap box={scrollBox} />}
           </div>
         </section>
       </div>
@@ -1420,6 +1426,7 @@ function FileBody(props: {
   }
   const [formAt, setFormAt] = useState<string | null>(null)
   const [chatAt, setChatAt] = useState<string | null>(null) // one line chat is open at a time
+  const [shownRemoved, setShownRemoved] = useState<ReadonlySet<string>>(new Set()) // the Final view folds the removed lines
 
   // An Open card with a line: scroll to it and flash it.
   useEffect(() => {
@@ -1498,7 +1505,11 @@ function FileBody(props: {
   const mr = entry.mrKey ? r.mrByKey(entry.mrKey) : undefined
   // The hunks of the Inline and Split layouts, with the lines of context that the reviewer chose
   const hunks = useMemo(() => withContext(lv.hunks, file.lines, props.context), [lv, file.lines, props.context])
-  const shownLines = hunks.flat()
+  // The Final view draws every line of the new file, so a thread on any of them has its place and is not listed again at the top
+  const shownLines = useMemo(
+    () => (props.layout === 'full' && file.lines ? file.lines.map((x, i): LineObj => ({ t: ' ', o: null, n: i + 1, x })) : hunks.flat()),
+    [props.layout, file.lines, hunks]
+  )
   const fileThreadsAll = mr ? mr.snapshot.threads.filter((t) => threadOnFile(t, file.path, file.oldPath)) : []
   const hidden = fileThreadsAll.filter((t) => !shownLines.some((l) => positionMatchesLine(t.position!, l)) && threadShown(t))
   const wholeFile = mr ? fileThreads(mr.snapshot.threads, file.path).filter(threadShown) : []
@@ -1709,17 +1720,26 @@ function FileBody(props: {
                   j++
                   continue
                 }
+                const blockId = entry.id + ':' + i + ':' + j
                 const del: { l: LineObj; j: number }[] = []
                 const add: { l: LineObj; j: number }[] = []
                 while (j < h.length && h[j].t === '-') del.push({ l: h[j], j: j++ })
                 while (j < h.length && h[j].t === '+') add.push({ l: h[j], j: j++ })
+                const kind = del.length === 0 ? 'add' : add.length === 0 ? 'del' : 'mod'
                 for (let k = 0; k < Math.max(del.length, add.length); k++) {
                   const a = del[k]
                   const b = add[k]
                   const idA = a ? i + ':' + a.j : ''
                   const idB = b ? i + ':' + b.j : ''
                   rows.push(
-                    <tr key={'p' + i + ':' + (a?.j ?? 'x') + ':' + (b?.j ?? 'x')} data-new-line={b?.l.n ?? undefined} className="pair">
+                    <tr
+                      key={'p' + i + ':' + (a?.j ?? 'x') + ':' + (b?.j ?? 'x')}
+                      data-new-line={b?.l.n ?? undefined}
+                      className="pair"
+                      data-change={blockId}
+                      data-change-start={k === 0 ? '' : undefined}
+                      data-kind={kind}
+                    >
                       <td className="ln">
                         {a && gutter(a.l, idA)}
                         {a?.l.o}
@@ -1755,6 +1775,45 @@ function FileBody(props: {
         }
       }
       let lastOffset = 0
+      const blocks = finalBlocks(lv.hunks, file.lines.length)
+      const marksOf = (at: number, start: boolean): Record<string, string | undefined> => ({
+        'data-change': entry.id + ':' + blocks[at].before,
+        'data-change-start': start ? '' : undefined,
+        'data-kind': blocks[at].kind
+      })
+      /** The removed lines of a block: a thin bar that opens them. */
+      const removedRows = (at: number): React.ReactNode[] => {
+        const { removed, before } = blocks[at]
+        if (removed.length === 0) return []
+        const key = entry.id + ':' + before
+        const open = shownRemoved.has(key)
+        const label = `${removed.length} removed ${removed.length === 1 ? 'line' : 'lines'}`
+        return [
+          <tr key={'g' + before} className="gone" {...marksOf(at, true)}>
+            <td colSpan={4}>
+              <button
+                className="gonebar"
+                data-testid="removed-bar"
+                aria-expanded={open}
+                title={open ? 'Hide the removed lines' : 'Show the removed lines'}
+                onClick={() => setShownRemoved((old) => (open ? new Set([...old].filter((k) => k !== key)) : new Set(old).add(key)))}
+              >
+                {open ? '▾' : '▸'} {label}
+              </button>
+            </td>
+          </tr>,
+          ...(open
+            ? removed.map((l) => (
+                <tr key={'o' + l.o} className="del" {...marksOf(at, false)}>
+                  <td className="ln" />
+                  <td className="ln">{l.o}</td>
+                  <td className="sign">−</td>
+                  <td className="code">{codeOf(l)}</td>
+                </tr>
+              ))
+            : [])
+        ]
+      }
       body = (
         <table className={'diff full' + wrapClass} data-testid="diff-table">
           {wrapCols(['ln', 'ln', 'sign', 'code'])}
@@ -1765,8 +1824,16 @@ function FileBody(props: {
               if (known) lastOffset = offsetAt.get(n) ?? lastOffset
               const l: LineObj = known ?? { t: ' ', o: n - lastOffset, n, x: text }
               const id = 'full:' + n
+              const here = blocks.findIndex((x) => x.before === n)
+              const at = blocks.findIndex((x) => x.end !== null && x.before <= n && n <= x.end)
               return [
-                <tr key={id} data-new-line={n} className={rowClass(l)}>
+                ...(here >= 0 ? removedRows(here) : []),
+                <tr
+                  key={id}
+                  data-new-line={n}
+                  className={rowClass(l)}
+                  {...(at >= 0 ? marksOf(at, blocks[at].before === n && blocks[at].removed.length === 0) : {})}
+                >
                   <td className="ln">{gutter(l, id)}</td>
                   <td className="ln">{n}</td>
                   <td className="sign">{l.t === '+' ? '+' : ''}</td>
@@ -1777,6 +1844,7 @@ function FileBody(props: {
                 ...extraRows(l, id, 4)
               ]
             })}
+            {blocks.map((x, at) => (x.before > file.lines!.length ? removedRows(at) : null))}
           </tbody>
         </table>
       )
@@ -1785,24 +1853,35 @@ function FileBody(props: {
         <table className={'diff' + wrapClass} data-testid="diff-table">
           {wrapCols(['ln', 'ln', 'sign', 'code'])}
           <tbody>
-            {hunks.map((h, i) => [
-              hunkRow('h' + i, h, 4),
-              ...h.flatMap((l, j) => {
-                const id = i + ':' + j
-                return [
-                  <tr key={'l' + id} data-new-line={l.n ?? undefined} className={rowClass(l)}>
-                    <td className="ln">
-                      {gutter(l, id)}
-                      {l.o ?? ''}
-                    </td>
-                    <td className="ln">{l.n ?? ''}</td>
-                    <td className="sign">{l.t === '+' ? '+' : l.t === '-' ? '−' : ''}</td>
-                    <td className="code">{codeOf(l)}</td>
-                  </tr>,
-                  ...extraRows(l, id, 4)
-                ]
-              })
-            ])}
+            {hunks.map((h, i) => {
+              const blocks = changeBlocks(h)
+              return [
+                hunkRow('h' + i, h, 4),
+                ...h.flatMap((l, j) => {
+                  const id = i + ':' + j
+                  const block = blocks.find((x) => x.from <= j && j <= x.to)
+                  return [
+                    <tr
+                      key={'l' + id}
+                      data-new-line={l.n ?? undefined}
+                      className={rowClass(l)}
+                      data-change={block && entry.id + ':' + i + ':' + block.from}
+                      data-change-start={block?.from === j ? '' : undefined}
+                      data-kind={block?.kind}
+                    >
+                      <td className="ln">
+                        {gutter(l, id)}
+                        {l.o ?? ''}
+                      </td>
+                      <td className="ln">{l.n ?? ''}</td>
+                      <td className="sign">{l.t === '+' ? '+' : l.t === '-' ? '−' : ''}</td>
+                      <td className="code">{codeOf(l)}</td>
+                    </tr>,
+                    ...extraRows(l, id, 4)
+                  ]
+                })
+              ]
+            })}
           </tbody>
         </table>
       )

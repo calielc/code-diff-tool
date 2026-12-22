@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { registerAppHandlers } from './ipc/app'
@@ -24,6 +24,7 @@ import { readAppState } from './services/app-state'
 import { registerIssueHandlers } from './ipc/issues'
 import { applySavedLlmConfig, registerLlmHandlers } from './ipc/llm'
 import { buildMenu } from './menu'
+import { applyControl, controlRunning, registerControlHandlers, setControl, stopControl } from './ipc/control'
 import { setAppOrigins } from './ipc/guard'
 import { installCredentialStore } from './services/credentials'
 
@@ -123,8 +124,19 @@ if (!app.requestSingleInstanceLock()) {
     registerCommentHandlers()
     registerIssueHandlers()
     main = createWindow()
+    registerControlHandlers()
     // The Theme menu marks the saved theme. A choice from the menu or from the page saves it, tells the windows and marks the menu again.
-    const showMenu = async (): Promise<void> => buildMenu(liveMain, await currentTheme(), (id) => void setTheme(id).then(showMenu))
+    const showMenu = async (): Promise<void> =>
+      buildMenu(liveMain, await currentTheme(), (id) => void setTheme(id).then(showMenu), {
+        on: controlRunning(),
+        toggle: (on) => void setControl(on, liveMain).then(afterControl)
+      })
+    // A failed start saves the choice as off. The menu then shows what runs, and a dialog says why.
+    const afterControl = async (error: string | null): Promise<void> => {
+      await showMenu()
+      if (error) dialog.showErrorBox('Claude cannot control this window', error)
+    }
+    void applyControl(liveMain).then(afterControl)
     registerThemeHandlers(() => void showMenu())
     registerPrefsHandlers()
     registerViewedHandlers()
@@ -141,7 +153,7 @@ if (!app.requestSingleInstanceLock()) {
     stopping = true
     e.preventDefault()
     cancelAllChats()
-    void stopAllRuns().finally(() => app.quit())
+    void Promise.allSettled([stopControl(), stopAllRuns()]).then(() => app.quit())
   })
 
   app.on('window-all-closed', () => {

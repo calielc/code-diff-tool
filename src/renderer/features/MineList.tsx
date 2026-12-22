@@ -6,7 +6,7 @@ import { rowFromMine, rowFromSnapshot, type ChangeRow, type ReviewRef, type RowG
 import { DEFAULT_UPDATED_FILTER, SORT_KEYS, type MrFilters, type MrSortKey } from '@shared/mr-table'
 import { parseFlags, parseGroupModes, parseList, parseSort } from '@shared/view-prefs'
 import { api } from '../api'
-import { HOME, readPref, savePref } from '../prefs'
+import { HOME, readPref, savePref, watchPref } from '../prefs'
 import { useAvatars } from './ui'
 import { ChangesTable, type RowAction, type RowError, type TableSort } from './ChangesTable'
 import { SubmitDialog } from './SubmitDialog'
@@ -63,6 +63,13 @@ export function MineList(props: {
   // Each tab has its own filters, group mode, sort and collapsed groups. The settings file keeps them, so the tab opens as it was left.
   const [views, setViews] = useState<Record<MineRole, ListView>>(() => ({ assigned: savedView('assigned'), reviewer: savedView('reviewer') }))
   const { filters, modes, sort, collapsed } = views[props.role]
+  // The control interface can change a view. The saved value is read again, as it is at the start.
+  useEffect(() => {
+    const stops = (['assigned', 'reviewer'] as MineRole[]).map((role) =>
+      watchPref(HOME, `list:${role}`, () => setViews((v) => ({ ...v, [role]: savedView(role) })))
+    )
+    return () => stops.forEach((stop) => stop())
+  }, [])
   const patch = (change: Partial<ListView>): void =>
     setViews((v) => {
       const next = { ...v[props.role], ...change }

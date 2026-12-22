@@ -63,9 +63,16 @@ export function mrFixture(project: string, iid: number, base: string, head: stri
   }
 }
 
-export async function launch(env: Env, fixture: Record<string, unknown>): Promise<{ app: ElectronApplication; forge: FakeForge }> {
+export async function launch(
+  env: Env,
+  fixture: Record<string, unknown>,
+  extraEnv: Record<string, string> = {}
+): Promise<{ app: ElectronApplication; forge: FakeForge }> {
   const forge = await startFakeForge(fixture as Record<string, any>)
-  const app = await electron.launch({ args: [main], env: { ...process.env, CODEDIFF_USER_DATA: env.ud, ...forgeEnv(forge.url) } as Record<string, string> })
+  const app = await electron.launch({
+    args: [main],
+    env: { ...process.env, CODEDIFF_USER_DATA: env.ud, ...forgeEnv(forge.url), ...extraEnv } as Record<string, string>
+  })
   return { app, forge }
 }
 

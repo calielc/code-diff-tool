@@ -233,11 +233,48 @@ Each issue lists its criteria. **Validate ACs** asks the AI tool to check each c
 
 The first screen shows what the app needs. Later, the menu Settings > Prerequisites… opens it again. The menu Settings > Show Settings Folder opens the data folder of the app in the file manager. It holds the view settings, the viewed commits, the saved choices and the avatars. The home screen has no button for it. `git` and a workspace folder are required. At least one host needs a token. The screen explains how to make a token for GitLab, GitHub and Jira, and the access each one needs. The app checks a token before it saves it. The AI tool is optional, and the screen shows its state.
 
-## 11. Themes
+## 11. Control from Claude (MCP)
+
+An outside tool such as Claude Code can control the open window through MCP. It works on what the window shows now: the open review, the open tab and the open file. Nothing is named by an id unless you want to override the open one.
+
+- **Off until you turn it on.** The menu Settings > Allow Claude to control this window (MCP) turns it on and off, and the app keeps the choice. The tools work only while the app runs with it on. With it off, the app opens no socket and writes no file.
+- **Review by prompt.** The goal is to review a change by talking to Claude Code while the app shows it. Claude reads the diffs and the code, reads the threads, leaves draft comments, shows you the file it is on and marks files as viewed. In Claude Code, type `/mcp__codediff__review` to start. It takes an optional focus, such as `security`. Or just ask in your own words, for example "review the unviewed files and draft comments for real problems".
+- **Connect Claude Code.** Run `claude mcp add codediff -- node /path/to/code-diff-tool/bin/codediff-mcp.ts`, with the folder of the repository. The bridge needs Node 22.18 or later and no install. `npm run mcp` starts the same bridge by hand.
+- **The tools.**
+  - **Reviews.** These work from any screen, with no review open, because they work on the open app and not on one review.
+    - `list_reviews` lists the reviews with their ID, title, changes and issues, and says which one is open.
+    - `open_review` opens a review, as a double click on its row does. Name it by its ID, its folder name or a part of its ID or title. A name that fits two reviews is refused, with the list. A review does not open while a prerequisite is missing, as on the Home screen.
+    - `add_to_review` adds merge requests, pull requests, local branches and Jira issues to a review, for example "add this merge request to review PROJ-12" or "add my current branch to review PROJ-12". What the review holds stays, and nothing is added twice. A local branch needs the full path of its folder. Give the branch name to pin it. With the folder alone, the review follows whichever branch is checked out in that folder when the review is built, so it changes if the folder switches branch. `uncommitted: true` also adds the uncommitted work. It adds to the review you name, or else to the open one. If that review is open, it is built again at once, as Save changes does in Edit review. Otherwise the window stays where it is, and `open: true` shows the review afterwards.
+    - `create_review` starts a new review, as the Start review form does: an ID (or else the first issue key, or else the first change), an optional title, and at least one change. An ID that exists is refused. A change with no local clone is listed as skipped, and a review where nothing can be read is not created.
+    - These tools save the review on your computer. They never post to GitLab or GitHub.
+  - **Filters.** These change the same filters that you click, and the app saves them in `ui-prefs.json` as it does for a click.
+    - `set_file_filters` changes the file tree of the Diff tab in the open review: the search text, the Status, Type and Comments buttons, and Unviewed and Commented of Show only. A field that is left out stays as it is. A list holds the buttons that are on, and an empty list turns the group off. `clear: true` turns every filter off first.
+    - `set_change_filters` changes the pills of the Owned by me list or the I am the reviewer list: the states (draft, open, merged, closed), the approvals and the last update. It shows that tab. It works from any screen. With `show: false` the window stays where it is.
+  - **Bulk tools.** One call does the work of many.
+    - `set_files_viewed` marks many files as viewed, or takes the marks away. Pick the files by `paths`, `status` (new, modified, deleted, renamed), `kinds`, `path_contains` or `mr`. When more than one is given, a file must match all of them. For a rule that the app cannot know, such as "files that hold only an interface", Claude reads the diffs and then passes the paths. A call that names no file is refused unless `all: true`, so a forgotten argument never marks the whole review.
+    - `add_draft_comments` saves many drafts in one call. Every comment is checked first, and if one is wrong, none is saved and the answer names it.
+    - `delete_drafts` deletes drafts by id, or all of them with `all: true`. A wrong id deletes nothing.
+  - `get_state` says what the window shows: the screen, the review with its changes, the open tab, the open file, how many files are viewed, how many drafts wait and how many sections are accepted. Claude calls it first.
+  - `list_commits` lists the commits of each change, oldest first, with their date, author and subject and how many of their files are viewed.
+  - `set_commit_viewed` marks a commit as viewed, or takes the mark away, on every file that the commit changed. It takes the full hash or a prefix of 7 characters or more, and an optional `mr` to limit it to one change.
+  - `set_commits_viewed` marks all the commits in a range of time in one call, for example "mark every commit before 1 December as viewed". `before` takes the commits dated before a day, `after` takes the commits from a day on, and a call can have both. A day means the start of that day on your computer, so `before` a day does not include that day. The date is the author date of the commit, so a commit that was rebased keeps its old date. Uncommitted work is never included. `viewed: false` takes the marks away.
+  - `set_file_viewed` marks a file, with all its commits, or takes the mark away. With no `path` it uses the open file.
+  - `list_files` lists the changed files with their status, added and removed lines, viewed state, open threads and drafts. `unviewed_only` shows what is left.
+  - `get_diff` reads the diff of one file as text. Each line has its number in the new file (NEW) and in the old file (OLD) and its mark, so a comment can name the right line. The level is `code` (the default, as Code only), `mechanical` or `all`. A diff of more than 60,000 characters is cut at a hunk, with a note.
+  - `get_file` reads the new version of a file, or a part of it, with line numbers. At most 1500 lines come at a time.
+  - `list_threads` lists the threads on the host and your own drafts, for one file or for the whole review. The default is the open threads.
+  - `add_draft_comment` saves a draft on a line, on a file or on the whole change. It is a draft. It is **not posted**. You read it in the app and post it or delete it, as with every draft. The line must be one that the diff shows, as in the Diff tab, and a merged or closed change takes no comment.
+  - `delete_draft` deletes one of your drafts. It never touches a posted comment.
+  - `open_file` moves the window to a file on the Diff tab and scrolls to a line, so you see what Claude is talking about.
+  - The marks are the same as the ones you set by hand: the tree, the progress bar and the sections show them at once, and the commit marks go to `viewed-commits.csv`.
+- **Not yet.** Posting a comment, resolving a thread, Accept and Submit review are planned, and each will ask you to confirm in the window first. Nothing in this version posts to GitLab or GitHub or changes a thread: the only things that change are your local drafts, your Viewed marks and what the window shows.
+- **Safety.** Only a program that can read the token in the data folder can use the interface, and the file is readable by your user only. A tool call that cannot be done, such as a commit that is not in the review, comes back as a plain error and changes nothing.
+
+## 12. Themes
 
 The Theme menu lists System, Tokyo Night, Dracula, Nord, Gruvbox Dark, Solarized Dark and Paper. A tick marks the current theme, and the app saves the choice. System follows the colour scheme of the computer. Every theme also sets the colours of the code tokens. See "Syntax colours" in the section about the file panel.
 
-## 12. Keys
+## 13. Keys
 
 - `1` to `6`: pick an item of the rail (the tabs and the flavors of Diff, from the top, with no key for Diff itself). Ctrl+Tab and Ctrl+Shift+Tab: the next and the prior tab.
 - Arrow keys, `*`: walk the file tree. Space: mark the focused row as viewed.

@@ -135,5 +135,26 @@
     "*.{json,md,yml,yaml,css,html,mjs}": [
       "prettier --check"
     ]
+  },
+  "overrides": {
+    "tar": "^8.1.12",
+    "plist": "^6.0.1",
+    "semver": "^7.8.6",
+    "node-gyp": "^13.2.0",
+    "@electron/universal": {
+      "minimatch": "^11.0.21",
+      "dir-compare": {
+        "minimatch": "^3.1.5"
+      }
+    },
+    "app-builder-lib": {
+      "minimatch": "^11.0.21",
+      "@electron/universal": {
+        "minimatch": "^11.0.21",
+        "dir-compare": {
+          "minimatch": "^3.1.5"
+        }
+      }
+    }
   }
 }

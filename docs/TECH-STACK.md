@@ -9,6 +9,7 @@ This file describes how the app is built. The product features are in `docs/FEAT
 - `electron-vite` builds the three parts. `vite` serves the renderer in development.
 - `zod` checks every message that crosses the IPC boundary and every file that the app reads.
 - `yaml` reads the front matter of AI skill files.
+- `react-markdown` and `remark-gfm` draw the preview of a Markdown file as React elements (`src/renderer/features/MarkdownPreview.tsx`). Raw HTML stays off, no picture is read, and only http and https links work. Comments keep their own small parser (`parseMarkdown`).
 - `lowlight` and `highlight.js` colour code (syntax colours). Section 11 gives the choice and the rules.
 - IBM Plex Sans and Mono, bundled with `@fontsource`, so the app needs no network for its type.
 - `vitest` runs the unit tests. Playwright (`_electron`) runs the end-to-end tests.

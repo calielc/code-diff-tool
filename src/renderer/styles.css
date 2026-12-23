@@ -2183,3 +2183,48 @@ table.adaptive thead th {
   background: var(--accent);
   pointer-events: none;
 }
+
+/* The rendered preview of a Markdown file */
+.mdpreview {
+  padding: 4px 16px 16px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.mdpreview :is(h1, h2) {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 4px;
+}
+.mdpreview code {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  background: var(--panel);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.mdpreview pre {
+  overflow-x: auto;
+  background: var(--panel);
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+.mdpreview pre code {
+  padding: 0;
+  overflow-wrap: normal;
+}
+.mdpreview table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+.mdpreview :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 4px 10px;
+}
+.mdpreview blockquote {
+  margin-left: 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--line);
+}
+.mdpreview :is(.mdlink, .mdimg) {
+  text-decoration: underline dotted;
+}

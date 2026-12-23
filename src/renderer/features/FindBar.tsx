@@ -27,7 +27,7 @@ function rangeOf(nodes: Text[], from: number, to: number): Range | null {
 /** Every match of the query in the code cells of the root. A match can cross the pieces of a coloured line. */
 function collect(root: HTMLElement, query: string, options: FindOptions): Range[] {
   const ranges: Range[] = []
-  for (const cell of root.querySelectorAll('td.code')) {
+  for (const cell of root.querySelectorAll('td.code, .mdpreview > *')) {
     const nodes: Text[] = []
     const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
     let text = ''

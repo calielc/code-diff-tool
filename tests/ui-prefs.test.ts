@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const folder = vi.hoisted(() => ({ path: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => folder.path } }))
 
-const { dropUiPrefs, readUiPrefs, setUiPref } = await import('../src/main/services/ui-prefs')
+const { dropUiPrefs, flushUiPrefs, readUiPrefs, setUiPref } = await import('../src/main/services/ui-prefs')
 const file = (): string => join(folder.path, 'ui-prefs.json')
 
 beforeEach(() => {
@@ -68,5 +68,13 @@ describe('setUiPref and dropUiPrefs', () => {
     rmSync(folder.path)
     await expect(setUiPref('home', 'a', 1)).resolves.toBeUndefined()
     expect(await readUiPrefs()).toEqual({ home: { a: 1 } })
+  })
+})
+
+describe('flushUiPrefs', () => {
+  it('resolves only when a write that was asked for is on disk', async () => {
+    void setUiPref('home', 'reviewsSearch', 'et')
+    await flushUiPrefs()
+    expect(JSON.parse(readFileSync(file(), 'utf8')).scopes.home.reviewsSearch).toBe('et')
   })
 })

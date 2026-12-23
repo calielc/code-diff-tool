@@ -11,7 +11,7 @@ export function LocalChanges(props: { mrs: BuiltMr[] }): React.JSX.Element {
       {props.mrs.length === 0 ? (
         <p className="muted">No local changes in this review. Use Edit review to add a repo or a worktree on this machine.</p>
       ) : (
-        <table className="reviews" data-testid="local-table">
+        <table className="reviews localgrid" data-testid="local-table">
           <thead>
             <tr>
               <th>Change</th>

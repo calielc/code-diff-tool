@@ -109,6 +109,8 @@ export interface ChangeInfo {
   mergedAt: string | null
   closedAt: string | null
   autoMerge: { enabled: boolean; by: string | null }
+  /** The source branch does not merge cleanly into the target. null: the host has not worked it out yet. false for a merged or closed change. */
+  conflicts: boolean | null
   /** GitLab: diff_refs. GitHub: base = base sha, start = base sha, head = head sha. The merge base is read from git. */
   diffRefs: DiffRefs
   pipeline: { status: string; url: string | null; id: string | number | null; projectId: string | number | null } | null

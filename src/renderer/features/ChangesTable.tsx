@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { cloneElement, Fragment, useState } from 'react'
 import { approvalCounts, groupTree, stateCounts, toggleMode, type ChangeRow, type ReviewRef, type RowGroup, type RowGroupMode } from '@shared/mr-rows'
 import {
   commentsCell,
@@ -23,7 +23,7 @@ import {
 import { parseChangeUrl } from '@shared/provider'
 import { branchStatus } from '@shared/review'
 import { api } from '../api'
-import { Avatar } from './ui'
+import { Avatar, StateIcon, type StateIconKind } from './ui'
 
 const UPDATED_FILTER_TEXT: Record<UpdatedFilterKey, { label: string; title: string }> = {
   today: { label: 'Today', title: 'Show or hide the change requests updated in the last 36 hours' },
@@ -76,6 +76,16 @@ const ACTION_ICON: Record<'mark-ready' | 'mark-draft', React.JSX.Element> = {
   )
 }
 
+/** One icon of the State cell. The text is its tooltip and its name, and the state keeps its word in the page for a screen reader. */
+function StateMark(props: { kind: StateIconKind; className: string; text: string; word?: string }): React.JSX.Element {
+  return (
+    <span className={props.className} role="img" aria-label={props.text} title={props.text}>
+      <StateIcon kind={props.kind} />
+      {props.word && <span className="vhidden">{props.word}</span>}
+    </span>
+  )
+}
+
 interface CellContext {
   stacks: Record<string, StackInfo>
   busy: Record<string, RowAction>
@@ -125,19 +135,33 @@ function reviewOf(row: ChangeRow): ReturnType<typeof yourReview> | null {
   })
 }
 
-function People(props: { users: string[] | null; row: ChangeRow; testId?: string }): React.JSX.Element {
+/** The most circles that one cell shows, on two lines of seven. With more people, the last circle is a count, and its tooltip names the rest. */
+const MAX_AVATARS = 14
+/** The width that each circle adds to a line, and the space before the first one. Circles overlap. */
+const AVATAR_STEP = 16
+const AVATAR_LEAD = 6
+
+function People(props: { users: string[] | null; row: ChangeRow; testId?: string; className?: string }): React.JSX.Element {
   const users = props.users
+  const shown = users && users.length > MAX_AVATARS ? users.slice(0, MAX_AVATARS - 1) : (users ?? [])
+  const rest = (users ?? []).slice(shown.length)
+  const restNames = rest.map((u) => `${props.row.people[u]?.name || u} (@${u})${u === props.row.viewer ? ', you' : ''}`).join('\n')
   return (
-    <td data-testid={props.testId}>
+    <td className={props.className} data-testid={props.testId}>
       {users === null ? (
         PLACEHOLDER
       ) : users.length === 0 ? (
         '–'
       ) : (
-        <div className="avatars">
-          {users.map((u) => (
+        <div className="avatars" style={{ minWidth: AVATAR_LEAD + AVATAR_STEP * Math.ceil((shown.length + (rest.length > 0 ? 1 : 0)) / 2) }}>
+          {shown.map((u) => (
             <Avatar key={u} user={u} people={props.row.people} viewer={props.row.viewer} />
           ))}
+          {rest.length > 0 && (
+            <span className="avatar more" title={restNames} role="img" aria-label={`${rest.length} more: ${restNames}`}>
+              +{rest.length}
+            </span>
+          )}
         </div>
       )}
     </td>
@@ -157,7 +181,16 @@ const snapshotOnly = (row: ChangeRow, render: (s: NonNullable<ChangeRow['snapsho
 
 /** The columns, left to right. The order here is the order on the screen. */
 const COLUMN_DEFS: ColumnDef[] = [
-  { key: 'repo', header: 'Repository', label: 'repository', cell: (row) => <td className="mono muted small">{row.repo}</td> },
+  {
+    key: 'repo',
+    header: 'Repository',
+    label: 'repository',
+    cell: (row) => (
+      <td className="mono muted small" title={row.repo}>
+        {row.repo}
+      </td>
+    )
+  },
   {
     key: 'mr',
     header: 'Change request',
@@ -201,8 +234,11 @@ const COLUMN_DEFS: ColumnDef[] = [
         <td className="titlecell">
           <div>{row.title}</div>
           {row.snapshot && (
-            <div className="mono muted small">
-              {row.snapshot.info.sourceBranch} → {row.snapshot.info.targetBranch}
+            <div className="mono muted small branchline">
+              <span className="branches" title={`${row.snapshot.info.sourceBranch} → ${row.snapshot.info.targetBranch}`}>
+                <span className="source">{row.snapshot.info.sourceBranch}</span>
+                <span className="target"> → {row.snapshot.info.targetBranch}</span>
+              </span>
               {branch && (branch.kind === 'level' || branch.kind === 'behind') && (
                 <span className={`branchbadge ${branch.kind}`} data-testid={`branch-${row.id}`} data-kind={branch.kind} title={branch.title}>
                   {branch.label}
@@ -400,16 +436,16 @@ const COLUMN_DEFS: ColumnDef[] = [
       const key = mrStateKey(row)
       const autoMerge = row.snapshot?.info.autoMerge
       return (
-        <td data-testid={`state-${row.id}`}>
-          <span className={`statepill ${key}`}>{STATE_TEXT[key]}</span>
+        <td className="statecell" data-testid={`state-${row.id}`}>
+          <StateMark kind={key} className={`statepill stateicon ${key}`} text={STATE_TEXT[key]} word={STATE_TEXT[key]} />
           {autoMerge?.enabled && (
-            <span
-              className="automerge"
-              title={`Auto-merge is on, set by ${autoMerge.by ?? 'unknown'}. GitLab merges this change request when the pipeline succeeds.`}
-            >
-              Auto-merge
-            </span>
+            <StateMark
+              kind="automerge"
+              className="statemark automerge"
+              text={`Auto-merge is on, set by ${autoMerge.by ?? 'unknown'}. ${isGithub(row) ? 'GitHub merges this change request when its requirements are met.' : 'GitLab merges this change request when the pipeline succeeds.'}`}
+            />
           )}
+          {row.snapshot?.info.conflicts && <StateMark kind="conflicts" className="statemark conflicts" text="Has merge conflicts with the target branch" />}
         </td>
       )
     }
@@ -615,12 +651,12 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
           </div>
         </div>
       </div>
-      <table className={props.leading ? 'reviews adaptive' : 'reviews'}>
+      <table className={props.leading ? 'reviews changes adaptive' : 'reviews changes'}>
         <thead>
           <tr>
             {props.leading && <th>{props.leading.header}</th>}
             {COLUMN_DEFS.map((c) => (
-              <th key={c.key} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+              <th key={c.key} className={`col-${c.key}`} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                 <button className="link" data-testid={`sort-${c.key}`} title={`Sort by ${c.label}`} onClick={() => props.onSort(c.key)}>
                   {c.header}
                   {sort?.key === c.key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}
@@ -640,14 +676,19 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
           )}
           {groups.map((g) => {
             const open = g.key === null || !collapsed.has(g.key)
+            /** Each cell carries the class of its column, so the style sheet can give the column its smallest and largest width. */
+            const inColumn = (key: MrSortKey, cell: React.JSX.Element): React.JSX.Element => {
+              const el = cell as React.ReactElement<{ className?: string }>
+              return cloneElement(el, { className: [el.props.className, `col-${key}`].filter(Boolean).join(' ') })
+            }
             const rowsOf = (list: ChangeRow[]): React.ReactNode[] =>
               list.map((row) => (
                 <tr key={row.id} data-testid={`mr-${row.id}`} data-url={row.url}>
                   {props.leading && <td>{props.leading.cell(row)}</td>}
                   {COLUMN_DEFS.map((c) => (
-                    <Fragment key={c.key}>{c.cell(row, ctx)}</Fragment>
+                    <Fragment key={c.key}>{inColumn(c.key, c.cell(row, ctx))}</Fragment>
                   ))}
-                  {props.trailing && <td>{props.trailing.cell(row)}</td>}
+                  {props.trailing && <td className="col-inreview">{props.trailing.cell(row)}</td>}
                 </tr>
               ))
             const header = (group: RowGroup, sub: boolean): React.ReactNode => {

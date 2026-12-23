@@ -1,3 +1,4 @@
+import { recheckConflicts } from './recheck'
 import type { Approvals, ChangeInfo, ChangeRef, ChangeSnapshot, Note, Person, PipelineJob, ReviewerState, Thread } from '@shared/provider'
 import { forgeApi, forgePaged, gitlabAt } from './forge-api'
 
@@ -25,6 +26,13 @@ export const resetViewerCache = (): void => viewers.clear()
 function addPerson(people: Record<string, Person>, u: J | null | undefined): void {
   if (!u || typeof u.username !== 'string') return
   people[u.username] = { name: str(u.name) || u.username, avatarUrl: strOrNull(u.avatar_url) }
+}
+
+/** GitLab says false while it still checks the merge, so that false is unknown. */
+function mapConflicts(mr: J): boolean | null {
+  if (mr.has_conflicts === true) return true
+  const checking = ['unchecked', 'checking', 'cannot_be_merged_recheck'].includes(mr.merge_status)
+  return checking ? null : false
 }
 
 /** Call 2 mapping (file 05 section 2.5). */
@@ -58,6 +66,7 @@ export function mapMr(ref: ChangeRef, mr: J, people: Record<string, Person>): Ch
       enabled: state === 'opened' && mr.merge_when_pipeline_succeeds === true, // GitLab keeps the flag on a merged MR
       by: mr.merge_when_pipeline_succeeds === true ? str(mr.merge_user?.username) || 'unknown' : null
     },
+    conflicts: state === 'opened' ? mapConflicts(mr) : false,
     diffRefs: { base: str(d.base_sha), start: str(d.start_sha), head: str(d.head_sha) },
     pipeline: hp ? { status: str(hp.status), url: strOrNull(hp.web_url), id: hp.id ?? null, projectId: hp.project_id ?? null } : null,
     userNotesCount: typeof mr.user_notes_count === 'number' ? mr.user_notes_count : 0,
@@ -139,6 +148,7 @@ export async function readMr(ref: ChangeRef): Promise<ChangeSnapshot> {
     forgePaged<J>(gl(ref), `${base}/reviewers`)
   ])
   const info = mapMr(ref, mr, people)
+  if (info.conflicts === null) info.conflicts = await recheckConflicts(async () => (await readMrInfo(ref)).conflicts)
   let jobs: PipelineJob[] = []
   if (info.pipeline && info.pipeline.id !== null && info.pipeline.projectId !== null) {
     // A pipeline can run in another project than the MR (a fork), so the numeric id comes from the MR.

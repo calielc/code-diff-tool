@@ -237,15 +237,15 @@ test('the table has the columns, summary, stack pills, your review cells and the
   await expect(pipe.locator('[aria-label="Stage test: warning"]')).toHaveCount(1)
   await expect(await cell(page, 22, 'Pipeline')).toHaveText('–')
 
-  // State pills and the Auto-merge pill (only an open MR that has it on).
+  // State icons and the auto-merge icon (only an open MR that has it on).
   await expect(await cell(page, 21, 'State')).toContainText('Open')
-  await expect((await cell(page, 21, 'State')).getByText('Auto-merge')).toHaveAttribute(
+  await expect((await cell(page, 21, 'State')).locator('.automerge')).toHaveAttribute(
     'title',
     'Auto-merge is on, set by zed. GitLab merges this change request when the pipeline succeeds.'
   )
   await expect(await cell(page, 22, 'State')).toContainText('Draft')
   await expect(await cell(page, 23, 'State')).toContainText('Merged')
-  await expect((await cell(page, 27, 'State')).getByText('Auto-merge')).toHaveCount(0)
+  await expect((await cell(page, 27, 'State')).locator('.automerge')).toHaveCount(0)
 
   // The State cell has no button. Mark as ready and Mark as draft are in the Your review cell, only for the viewer's own open MRs.
   const stateButtons = async (iid: number): Promise<string[]> => await (await cell(page, iid, 'State')).getByRole('button').allTextContents()

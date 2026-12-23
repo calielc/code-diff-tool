@@ -2887,7 +2887,8 @@ const FULL_SEED: SeedChange[] = [
     },
     threads: { open: 2, resolved: 1 },
     createdAt: at(3, 4),
-    autoMerge: true
+    autoMerge: true,
+    conflicts: true
   },
   {
     provider: 'github',
@@ -2954,7 +2955,9 @@ test.describe('the snapshot of the shown rows', () => {
     await expect(cellAt(r, 'Created')).toHaveAttribute('title', DATE_TITLE('Mar', 4))
     await expect(cellAt(r, 'Merged')).toHaveText('–')
     await expect(cellAt(r, 'State').locator('.statepill')).toHaveText('Open')
-    await expect(cellAt(r, 'State').locator('.automerge')).toHaveText('Auto-merge')
+    await expect(cellAt(r, 'State').getByRole('img', { name: 'Open', exact: true })).toHaveCount(1)
+    await expect(cellAt(r, 'State').getByRole('img', { name: /^Auto-merge is on/ })).toHaveCount(1)
+    await expect(cellAt(r, 'State').getByRole('img', { name: 'Has merge conflicts with the target branch' })).toHaveCount(1)
   })
 
   test('a GitHub row shows the real values of its snapshot in every cell that only a snapshot can fill', async () => {
@@ -4260,4 +4263,68 @@ test.describe('actions on the home rows', () => {
       expect(okText.settled).toBe('ok')
     })
   })
+})
+
+test('a row with many reviewers and stages stays inside its columns', async () => {
+  // Arrange
+  const many = ['ann', 'bob', 'cy', 'dee', 'eve', 'fay', 'gil', 'hal', 'ivy', 'jon', 'kim', 'lee', 'mia', 'ned', 'oto', 'pia', 'quin', 'ray']
+  const stages = ['build', 'test', 'scan', 'pack', 'deploy'].map((stage) => ({ name: stage, stage, status: 'success' as const }))
+  const { page } = await start(
+    changesFixture([{ ...FULL_SEED[0]!, reviewers: many, approvedBy: many, pipeline: { status: 'success', jobs: stages } }, ...FULL_SEED.slice(1)])
+  )
+
+  // Act
+  await openTab(page, 'assigned')
+  await snapshotsLoaded(page)
+
+  // Assert: 13 avatars and a count that names the rest, on two lines at most
+  const reviewers = cellAt(row(page, 'Glfull'), 'Reviewers')
+  await expect(reviewers.locator('.avatar')).toHaveCount(14)
+  await expect(reviewers.locator('.avatar.more')).toHaveText('+5')
+  await expect(reviewers.locator('.avatar.more')).toHaveAttribute('title', /ray/)
+
+  // Assert: nothing sticks out of its cell, in a wide window and in a narrower one
+  const spill = (): Promise<number> =>
+    page.evaluate(() =>
+      Math.max(
+        ...[...document.querySelectorAll('table.changes .avatars > *, table.changes .pipeline > *')]
+          .filter((el) => el.getClientRects().length > 0)
+          .map((el) => el.getBoundingClientRect().right - el.closest('td')!.getBoundingClientRect().right)
+      )
+    )
+  const overflow = (): Promise<number> =>
+    page.evaluate(() => Math.max(...[...document.querySelectorAll('table.changes')].map((t) => t.scrollWidth - (t.parentElement?.clientWidth ?? 0))))
+  for (const width of [2560, 2200, 1920, 1851, 1850, 1751, 1600, 1501, 1360]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(spill, { message: `at ${width} pixels` }).toBeLessThanOrEqual(0)
+    const lines = await reviewers.locator('.avatar').evaluateAll((els) => new Set(els.map((el) => Math.round(el.getBoundingClientRect().top))).size)
+    expect(lines, `at ${width} pixels`).toBeLessThanOrEqual(2)
+    // A row this full needs a wide window to fit. A narrower one scrolls sideways.
+    if (width >= 1850) await expect.poll(overflow, { message: `at ${width} pixels` }).toBeLessThanOrEqual(1)
+  }
+})
+
+test('the list fills a wide window, gives the spare room to the title, and fits a narrower one', async () => {
+  // Arrange
+  const { page } = await start(fullFixture())
+  await openTab(page, 'assigned')
+  await snapshotsLoaded(page)
+  const width = async (key: string): Promise<number> => (await cellAt(rows(page).first(), key).boundingBox())?.width ?? 0
+  const overflow = (): Promise<number> =>
+    page.evaluate(() => Math.max(...[...document.querySelectorAll('table.changes')].map((t) => t.scrollWidth - (t.parentElement?.clientWidth ?? 0))))
+  const unfilled = (): Promise<number> =>
+    page.evaluate(() => Math.max(...[...document.querySelectorAll('table.changes')].map((t) => (t.parentElement?.clientWidth ?? 0) - t.scrollWidth)))
+
+  // Act and assert: wide
+  await page.setViewportSize({ width: 2560, height: 900 })
+  await expect.poll(unfilled).toBeLessThanOrEqual(32)
+  expect(await width('Repository')).toBeLessThanOrEqual(341)
+  expect(await width('Your review')).toBeLessThanOrEqual(231)
+  expect(await width('Title')).toBeGreaterThan(await width('Repository'))
+
+  // Act and assert: narrower, on both sides of the widths where columns go
+  for (const size of [2200, 1920, 1851, 1850, 1600, 1501, 1360, 1200]) {
+    await page.setViewportSize({ width: size, height: 900 })
+    await expect.poll(overflow, { message: `at ${size} pixels` }).toBeLessThanOrEqual(1)
+  }
 })

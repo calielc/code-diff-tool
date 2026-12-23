@@ -42,6 +42,7 @@ export async function readLocalSnapshot(ref: ChangeRef): Promise<ChangeSnapshot>
     mergedAt: null,
     closedAt: null,
     autoMerge: { enabled: false, by: null },
+    conflicts: false,
     diffRefs: { base: mergeBaseSha, start: mergeBaseSha, head },
     pipeline: null,
     userNotesCount: 0,

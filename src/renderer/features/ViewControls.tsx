@@ -26,6 +26,8 @@ type Props =
       /** Long lines wrap onto the next row. */
       wrap: boolean
       onWrap(w: boolean): void
+      /** The preview choice of a Markdown file. It is left out for a file that has none. */
+      preview?: { on: boolean; set(on: boolean): void }
     }
   | { kind: 'image'; view: ImageView; onView(v: ImageView): void }
 
@@ -64,13 +66,16 @@ export function ViewControls(props: Props): React.JSX.Element {
   }
 
   const { layout, context } = props
+  const previewing = props.preview?.on === true
   const final = layout === 'full' // the button stays, so the header does not jump when the layout changes
+  const noContext = final || previewing
   return (
     <div className="fgroup viewctl" role="group" aria-label="Diff view">
       <button
         className={props.wrap ? 'ctxbtn wrapbtn on' : 'ctxbtn wrapbtn'}
         data-testid="wrap-toggle"
         aria-pressed={props.wrap}
+        disabled={previewing}
         title={
           props.wrap
             ? 'Long lines wrap onto the next row, and an arrow marks each wrapped row. Click to scroll sideways instead'
@@ -85,14 +90,27 @@ export function ViewControls(props: Props): React.JSX.Element {
         {LAYOUTS.map(([id, label]) => (
           <button
             key={id}
-            className={layout === id ? 'on' : ''}
+            className={!previewing && layout === id ? 'on' : ''}
             data-testid={'layout-' + id}
             title={id === 'full' ? 'The new file as it will look, from its first line to its last' : undefined}
-            onClick={() => props.onLayout(id)}
+            onClick={() => {
+              props.preview?.set(false)
+              props.onLayout(id)
+            }}
           >
             {label}
           </button>
         ))}
+        {props.preview && (
+          <button
+            className={previewing ? 'on' : ''}
+            data-testid="layout-preview"
+            title="The new Markdown file, rendered"
+            onClick={() => props.preview?.set(true)}
+          >
+            Preview
+          </button>
+        )}
       </span>
       {
         <span className="ctxwrap" ref={ref}>
@@ -100,18 +118,20 @@ export function ViewControls(props: Props): React.JSX.Element {
             className={open ? 'ctxbtn on' : 'ctxbtn'}
             data-testid="context-toggle"
             aria-haspopup="listbox"
-            aria-expanded={open && !final}
-            disabled={final}
+            aria-expanded={open && !noContext}
+            disabled={noContext}
             title={
-              final
-                ? 'Final shows the whole new file, so the lines around a change do not apply'
-                : `Unchanged lines around a change: ${context === 'all' ? 'all' : context}`
+              previewing
+                ? 'Preview shows the rendered file, so the lines around a change do not apply'
+                : final
+                  ? 'Final shows the whole new file, so the lines around a change do not apply'
+                  : `Unchanged lines around a change: ${context === 'all' ? 'all' : context}`
             }
             onClick={() => setOpen(!open)}
           >
             <span data-testid="context-value">{context === 'all' ? 'All' : context}</span> <span aria-hidden="true">▾</span>
           </button>
-          {open && !final && (
+          {open && !noContext && (
             <div className="ctxmenu" role="listbox" aria-label="Lines of context">
               <div className="ctxhead">Lines around a change</div>
               {CONTEXT_CHOICES.map((c) => (

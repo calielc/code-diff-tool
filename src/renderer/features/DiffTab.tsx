@@ -40,6 +40,8 @@ import { ImageDiff } from './ImageDiff'
 import { FindBar } from './FindBar'
 import { ChangeMap } from './ChangeMap'
 import { changeBlocks, finalBlocks } from '@shared/change-runs'
+import { isMarkdownPath } from '@shared/markdown-preview'
+import { MarkdownPreview } from './MarkdownPreview'
 import { useFileHighlight } from '../highlight/useFileHighlight'
 import { useReview } from './review-context'
 import { SubmitDialog, reviewable } from './SubmitDialog'
@@ -277,6 +279,8 @@ export function DiffTab(props: {
   // Wrap long lines: a line that is wider than the panel continues on the next row, with a marker, so there is no sideways scroll.
   const [compare, setCompare] = usePref<'all' | 'unviewed'>(GLOBAL, 'compare', (v) => parseChoice(v, ['all', 'unviewed'], 'all'))
   const [wrap, setWrap] = usePref(GLOBAL, 'wrap', (v) => parseBool(v, false))
+  // Preview has its own setting, so the layout stays as it was for every file that is not Markdown
+  const [mdPreview, setMdPreview] = usePref(GLOBAL, 'mdPreview', (v) => parseBool(v, false))
   const [imageView, setImageView] = usePref<ImageView>(GLOBAL, 'imageView', (v) => parseChoice(v, IMAGE_VIEWS, 'side'))
   // The Files, Types and Comments filters narrow the files only when a button is on. With none on, every file shows.
   const toList = (v: Set<string>): string[] => [...v]
@@ -486,6 +490,13 @@ export function DiffTab(props: {
   const current = visible.find((e) => e.id === selected) ?? null
   const commit = commitSel && current && commitSel.id === current.id ? commitSel.sha : null
   const [focusLine, setFocusLine] = useState<number | null>(null)
+  // The file that the last jump to a line opened. The count tells two jumps to the same line apart.
+  // A line needs its row, so that file shows as lines until the reviewer chooses Preview.
+  const [jump, setJump] = useState<{ id: string; count: number } | null>(null)
+  const choosePreview = (on: boolean): void => {
+    if (on) setJump(null)
+    setMdPreview(on)
+  }
 
   // The review chat knows which file the reviewer looks at now.
   useEffect(() => {
@@ -508,6 +519,7 @@ export function DiffTab(props: {
     if (n.line !== null && !entry.file.levels[level].hunks.flat().some((l) => l.n === n.line)) setLevel('raw')
     selectFile(entry.id)
     setFocusLine(n.line)
+    setJump(n.line === null ? null : { id: entry.id, count: n.nonce })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r.nav?.nonce])
 
@@ -1230,10 +1242,13 @@ export function DiffTab(props: {
                           viewed={viewed.has(e.id)}
                           onViewed={(on) => toggleViewed([e], on)}
                           focusLine={e.id === current?.id ? focusLine : null}
+                          jump={jump?.id === e.id ? jump.count : null}
                           layout={layout}
                           onLayout={setLayout}
                           imageView={imageView}
                           onImageView={setImageView}
+                          mdPreview={mdPreview}
+                          onMdPreview={choosePreview}
                           wrap={wrap}
                           onWrap={setWrap}
                           context={context}
@@ -1255,10 +1270,13 @@ export function DiffTab(props: {
                       viewed={viewed.has(current.id)}
                       onViewed={(on) => toggleViewed([current], on)}
                       focusLine={focusLine}
+                      jump={jump?.id === current.id ? jump.count : null}
                       layout={layout}
                       onLayout={setLayout}
                       imageView={imageView}
                       onImageView={setImageView}
+                      mdPreview={mdPreview}
+                      onMdPreview={choosePreview}
                       wrap={wrap}
                       onWrap={setWrap}
                       context={context}
@@ -1331,6 +1349,11 @@ function FileBody(props: {
   viewed: boolean
   onViewed: (on: boolean) => void
   focusLine: number | null
+  /** Set when a jump to a line opened this file. A line needs its row, so the file shows as lines. */
+  jump: number | null
+  /** Markdown files show rendered. */
+  mdPreview: boolean
+  onMdPreview(on: boolean): void
   /** How the file shows. Each file header has the choices that fit the type of the file. */
   layout: LayoutName
   onLayout(l: LayoutName): void
@@ -1428,6 +1451,10 @@ function FileBody(props: {
   const [chatAt, setChatAt] = useState<string | null>(null) // one line chat is open at a time
   const [shownRemoved, setShownRemoved] = useState<ReadonlySet<string>>(new Set()) // the Final view folds the removed lines
 
+  // The preview of the new Markdown file. A stacked file keeps its lines, because its threads are found line by line.
+  const canPreview = !!entry.mrKey && isMarkdownPath(file.path) && !file.binary && file.status !== 'D' && !!file.lines
+  const previewing = canPreview && props.mdPreview && props.jump === null
+
   // An Open card with a line: scroll to it and flash it.
   useEffect(() => {
     if (props.focusLine === null) return
@@ -1436,7 +1463,7 @@ function FileBody(props: {
     row?.classList.add('flash')
     const t = setTimeout(() => row?.classList.remove('flash'), 1500)
     return () => clearTimeout(t)
-  }, [props.focusLine, props.entry.id])
+  }, [props.focusLine, props.entry.id, props.jump])
   const [chosen, setChosen] = useState<string>('')
 
   /** The target of a line (file 03 section 10.1), or null when the line takes no comment, or 'choose' in Combined with no owner. */
@@ -1506,15 +1533,18 @@ function FileBody(props: {
   // The hunks of the Inline and Split layouts, with the lines of context that the reviewer chose
   const hunks = useMemo(() => withContext(lv.hunks, file.lines, props.context), [lv, file.lines, props.context])
   // The Final view draws every line of the new file, so a thread on any of them has its place and is not listed again at the top
-  const shownLines = useMemo(
-    () => (props.layout === 'full' && file.lines ? file.lines.map((x, i): LineObj => ({ t: ' ', o: null, n: i + 1, x })) : hunks.flat()),
-    [props.layout, file.lines, hunks]
-  )
+  const shownLines = useMemo(() => {
+    if (previewing) return []
+    return props.layout === 'full' && file.lines ? file.lines.map((x, i): LineObj => ({ t: ' ', o: null, n: i + 1, x })) : hunks.flat()
+  }, [previewing, props.layout, file.lines, hunks])
   const fileThreadsAll = mr ? mr.snapshot.threads.filter((t) => threadOnFile(t, file.path, file.oldPath)) : []
   const hidden = fileThreadsAll.filter((t) => !shownLines.some((l) => positionMatchesLine(t.position!, l)) && threadShown(t))
   const wholeFile = mr ? fileThreads(mr.snapshot.threads, file.path).filter(threadShown) : []
   const wholeFileDrafts = entry.mrKey ? Object.values(r.drafts).filter((d) => isFileDraft(d, entry.mrKey!, file.path)) : []
 
+  const lineDrafts = previewing
+    ? Object.values(r.drafts).filter((d) => d.mr === entry.mrKey && d.path === file.path && (d.newLine !== null || d.oldLine !== null))
+    : []
   const stacked = !entry.mrKey && entry.touchedBy.length > 0
   const header = `${STATUS_WORD[file.status]}${file.status === 'R' ? ` · renamed from ${file.oldPath}` : ''} · ${entry.mrKey ? `!${iidOf(entry.mrKey)} · ${entry.repo}` : entry.scope}`
   let body: React.ReactNode
@@ -1540,7 +1570,8 @@ function FileBody(props: {
         Generated file. The build or a tool writes it, so it is folded. <button onClick={props.onShowGenerated}>Show the diff</button>
       </p>
     )
-  } else if (lv.hunks.length === 0) body = <p className="note">No line of this file changed at this noise level.</p>
+  } else if (previewing) body = <MarkdownPreview source={file.lines!.join('\n')} />
+  else if (lv.hunks.length === 0) body = <p className="note">No line of this file changed at this noise level.</p>
   else {
     /** The rows under a line: its line chat, its comment form, its threads and its drafts. */
     const extraRows = (l: LineObj, id: string, span: number): React.ReactNode[] => {
@@ -1983,6 +2014,7 @@ function FileBody(props: {
               onContext={props.onContext}
               wrap={props.wrap}
               onWrap={props.onWrap}
+              preview={canPreview ? { on: previewing, set: props.onMdPreview } : undefined}
             />
           )}
         </div>
@@ -2011,10 +2043,20 @@ function FileBody(props: {
           ))}
         </div>
       )}
+      {!commit && lineDrafts.length > 0 && (
+        <div className="wholefile" data-testid="line-drafts">
+          {lineDrafts.map((d) => (
+            <div key={d.id}>
+              <span className="muted small">line {d.newLine ?? d.oldLine}</span>
+              <DraftCard draft={d} />
+            </div>
+          ))}
+        </div>
+      )}
       {!commit && hidden.length > 0 && (
-        <details className="wholefile" data-testid="hidden-threads">
+        <details key={String(previewing)} className="wholefile" data-testid="hidden-threads" open={previewing || undefined}>
           <summary>
-            {hidden.length} {hidden.length === 1 ? 'thread' : 'threads'} on lines hidden by the noise filter
+            {hidden.length} {hidden.length === 1 ? 'thread' : 'threads'} on lines {previewing ? 'of this file' : 'hidden by the noise filter'}
           </summary>
           {hidden.map((th) => (
             <div key={th.id}>

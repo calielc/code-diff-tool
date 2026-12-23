@@ -76,7 +76,7 @@ const ACTION_ICON: Record<'mark-ready' | 'mark-draft', React.JSX.Element> = {
   )
 }
 
-/** One icon of the State cell. The text is its tooltip and its name, and the state keeps its word in the page for a screen reader. */
+/** One icon of the State cell. The text is its tooltip and its name, and the state also keeps its word in the page as hidden text. */
 function StateMark(props: { kind: StateIconKind; className: string; text: string; word?: string }): React.JSX.Element {
   return (
     <span className={props.className} role="img" aria-label={props.text} title={props.text}>
@@ -434,7 +434,9 @@ const COLUMN_DEFS: ColumnDef[] = [
     label: 'state',
     cell: (row) => {
       const key = mrStateKey(row)
-      const autoMerge = row.snapshot?.info.autoMerge
+      // A change that was merged or closed while the review is open keeps its old snapshot, so the state decides.
+      const live = key === 'draft' || key === 'opened'
+      const autoMerge = live ? row.snapshot?.info.autoMerge : undefined
       return (
         <td className="statecell" data-testid={`state-${row.id}`}>
           <StateMark kind={key} className={`statepill stateicon ${key}`} text={STATE_TEXT[key]} word={STATE_TEXT[key]} />
@@ -445,7 +447,9 @@ const COLUMN_DEFS: ColumnDef[] = [
               text={`Auto-merge is on, set by ${autoMerge.by ?? 'unknown'}. ${isGithub(row) ? 'GitHub merges this change request when its requirements are met.' : 'GitLab merges this change request when the pipeline succeeds.'}`}
             />
           )}
-          {row.snapshot?.info.conflicts && <StateMark kind="conflicts" className="statemark conflicts" text="Has merge conflicts with the target branch" />}
+          {live && row.snapshot?.info.conflicts && (
+            <StateMark kind="conflicts" className="statemark conflicts" text="Has merge conflicts with the target branch" />
+          )}
         </td>
       )
     }
@@ -663,7 +667,7 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
                 </button>
               </th>
             ))}
-            {props.trailing && <th>{props.trailing.header}</th>}
+            {props.trailing && <th className="col-inreview">{props.trailing.header}</th>}
           </tr>
         </thead>
         <tbody>

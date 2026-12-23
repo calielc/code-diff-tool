@@ -474,7 +474,7 @@ function StatePills(props: { states: Record<MrStateKey, number>; done: boolean }
   return (
     <>
       {props.done && (
-        <span className="ok-text strong alldone">
+        <span className="ok-text strong">
           <StateIcon kind="merged" />
           all merged
         </span>

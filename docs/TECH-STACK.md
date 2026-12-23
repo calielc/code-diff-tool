@@ -26,7 +26,7 @@ This file describes how the app is built. The product features are in `docs/FEAT
 ## 3. Files
 
 - `src/shared`: code and types that both sides use, with no dependency on Electron or the DOM. The diff model, the thread rules, the comparison of two lines, the file kinds (`file-kinds.ts`: the type of a file for the Types filter, the counts and the options that show), the themes, the prompts of the AI tools, the checks of their answers, the launch request, the version helpers of the review and the types of the IPC.
-- `src/main/clients`: one module for each outside system. `rest-api.ts` and `forge-api.ts` make the calls, `gitlab.ts` and `github.ts` map them to the neutral model, `jira.ts` reads issues, `git.ts` runs `git`, and `writes.ts` posts comments, approvals and state changes.
+- `src/main/clients`: one module for each outside system. `rest-api.ts` and `forge-api.ts` make the calls, `gitlab.ts` and `github.ts` map them to the neutral model, `jira.ts` reads issues, `git.ts` runs `git`, and `writes.ts` posts comments, approvals and state changes. When the host has not finished its merge check, `recheck.ts` waits 1.5 seconds and reads the change once more.
 - `src/main/diff`: the diff engine. It is pure TypeScript with no `git` dependency except the reading of blobs. `myers.ts` makes the line diff, `noise.ts` finds the three noise levels, `file-diff.ts` builds a file with its hunks, `mr-files.ts` builds the files of a change, and `combined.ts` builds the combined view of a repository.
 - `src/main/services`: the build of a review, the session, the issues and their summaries, the review context folder, the exports of commits, the watcher, the AI runs, the sections of the Summarised page, the commits of a file, the credentials and the state of the app.
 - `src/main/processes`: the AI tools. `llm.ts` is the facade. `claude.ts`, `codex.ts` and `custom.ts` are the adapters. `run.ts` starts a process, limits its output and time, and kills its whole tree when a build or a run is cancelled.
@@ -57,7 +57,7 @@ The app keeps its files in two places.
 - `reviews/<name>/review-run.json` and `ac-run.json`: the record of the last AI review and of the last acceptance check. A record that says `running` when the app starts is rewritten as stopped.
 - `settings.json`: the choice of skill and model, shared by all reviews.
 
-The neutral model is in `src/shared/provider.ts`: `ChangeRef` (provider, host, project, number), `ChangeInfo` (with the user names of the reviewers), `Thread`, `Approvals`. GitLab and GitHub map to it, so the rest of the code does not care which host it talks to. GitHub threads and check runs use GraphQL and REST.
+The neutral model is in `src/shared/provider.ts`: `ChangeRef` (provider, host, project, number), `ChangeInfo` (with the user names of the reviewers, and `conflicts`, which is `null` while the host still checks), `Thread`, `Approvals`. GitLab and GitHub map to it, so the rest of the code does not care which host it talks to. GitHub threads and check runs use GraphQL and REST.
 
 ## 5. IPC
 

@@ -1312,7 +1312,7 @@ table.changes td.small {
   color: inherit;
 }
 
-/* the Mark as ready and Mark as draft buttons in the State cell */
+/* the state icons of the State cell */
 .statepill,
 .statemark {
   vertical-align: middle;

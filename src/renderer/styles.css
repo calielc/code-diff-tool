@@ -1702,7 +1702,11 @@ table.reviews td.mono.muted.small {
   table.adaptive td.titlecell {
     max-width: 340px;
   }
-  table.adaptive td.commentscell {
+  /* The extra class beats the column widths below. */
+  table.changes.adaptive td.col-repo {
+    max-width: 190px;
+  }
+  table.changes.adaptive td.commentscell {
     max-width: 170px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1728,7 +1732,7 @@ table.reviews td.mono.muted.small {
   table.adaptive td.titlecell {
     max-width: 300px;
   }
-  table.adaptive td.commentscell {
+  table.changes.adaptive td.commentscell {
     max-width: 130px;
   }
 }
@@ -1768,7 +1772,7 @@ table.reviews td.mono.muted.small {
   }
 }
 
-/* In a wide window the columns share the spare width, and the repository path and the In review badge show more of their text. A header that is not a sort button reads like the muted text, not like a loud title. */
+/* In a wide window the short cells keep one line. */
 @media (min-width: 1500px) {
   table.adaptive td.small {
     white-space: nowrap;
@@ -2027,23 +2031,22 @@ table.changes td.col-stack {
   white-space: pre;
   /* A line that does not wrap would hold the column wide, so its cap follows the window. */
   max-width: clamp(160px, 20vw, 640px);
+  overflow: hidden;
 }
 /* The source branch gives way first, so the target stays in view. */
 .branchline .source {
+  flex-shrink: 20;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .branchline .target {
-  flex: none;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 @media (max-width: 1850px) {
   .branchline .branches {
     max-width: clamp(120px, 10vw, 180px);
-  }
-  .branchline .target {
-    flex: 0 1 auto;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 }
 .branchline .branchbadge {

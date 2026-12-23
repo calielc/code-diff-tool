@@ -121,6 +121,12 @@ test('the Issues tab shows the rows, criteria counts, a failed row and the detai
   // rows keep the order of the review file, and the first one is selected with its file shown
   const keys = (): Promise<string[]> => page.locator('tbody tr td:first-child').allTextContents()
   expect(await keys()).toEqual(['PROJ-1', 'PROJ-2', 'PROJ-99'])
+  // the grid fills its place, and the key column stays narrow
+  await page.setViewportSize({ width: 2400, height: 900 })
+  const grid = page.locator('table.issuesgrid')
+  expect(await grid.evaluate((t) => t.getBoundingClientRect().width / t.parentElement!.clientWidth)).toBeGreaterThan(0.98)
+  expect((await grid.locator('thead th').nth(0).boundingBox())!.width).toBeLessThanOrEqual(200)
+  await page.setViewportSize({ width: 1280, height: 800 })
   await expect(page.getByTestId('issue-PROJ-1')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('issue-detail')).toContainText('Show the card')
   await expect(page.getByTestId('issue-detail')).toContainText('Fake summary.')

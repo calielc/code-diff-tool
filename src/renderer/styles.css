@@ -454,6 +454,12 @@ textarea {
   align-items: center;
   gap: 4px 6px;
 }
+.statepills > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
 /* The selection bar. It shows while changes are picked, floats at the foot of the window and holds the Start review button. */
 .selbar {
   position: fixed;
@@ -1674,7 +1680,6 @@ tr.minegroup button.link {
 }
 /* The repository path shows on one line and holds the whole path in its tooltip. */
 table.reviews td.mono.muted.small {
-  max-width: 190px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1697,7 +1702,11 @@ table.reviews td.mono.muted.small {
   table.adaptive td.titlecell {
     max-width: 340px;
   }
-  table.adaptive td.commentscell {
+  /* The extra class beats the column widths below. */
+  table.changes.adaptive td.col-repo {
+    max-width: 190px;
+  }
+  table.changes.adaptive td.commentscell {
     max-width: 170px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1723,7 +1732,7 @@ table.reviews td.mono.muted.small {
   table.adaptive td.titlecell {
     max-width: 300px;
   }
-  table.adaptive td.commentscell {
+  table.changes.adaptive td.commentscell {
     max-width: 130px;
   }
 }
@@ -1763,22 +1772,305 @@ table.reviews td.mono.muted.small {
   }
 }
 
-/* In a wide window the title takes the spare width and the other cells keep one line each, and the repository path and the In review badge show more of their text. A header that is not a sort button reads like the muted text, not like a loud title. */
+/* In a wide window the short cells keep one line. */
 @media (min-width: 1500px) {
-  table.adaptive td.titlecell {
-    width: 100%;
-  }
   table.adaptive td.small {
     white-space: nowrap;
   }
-  table.adaptive td.commentscell {
-    max-width: 300px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+}
+/* The smallest and the largest width of each column of each grid. A grid fills its window. A column with a width grows up to it, and the column with no largest width takes the room that is left. */
+table.changes th.col-repo,
+table.changes td.col-repo {
+  min-width: 120px;
+  width: 340px;
+  max-width: 340px;
+}
+table.changes th.col-mr,
+table.changes td.col-mr {
+  min-width: 70px;
+  width: 120px;
+  max-width: 120px;
+}
+table.changes th.col-stack,
+table.changes td.col-stack {
+  min-width: 50px;
+  width: 80px;
+  max-width: 80px;
+}
+table.changes th.col-title,
+table.changes td.col-title {
+  min-width: 240px;
+}
+table.changes th.col-pipeline,
+table.changes td.col-pipeline {
+  min-width: 90px;
+  width: 250px;
+  max-width: 250px;
+}
+table.changes th.col-author,
+table.changes td.col-author {
+  min-width: 50px;
+  width: 70px;
+  max-width: 70px;
+}
+table.changes th.col-reviewers,
+table.changes td.col-reviewers {
+  min-width: 80px;
+  width: 130px;
+  max-width: 130px;
+}
+table.changes th.col-approved,
+table.changes td.col-approved {
+  min-width: 80px;
+  width: 130px;
+  max-width: 130px;
+}
+table.changes th.col-review,
+table.changes td.col-review {
+  min-width: 150px;
+  width: 230px;
+  max-width: 230px;
+}
+table.changes th.col-comments,
+table.changes td.col-comments {
+  min-width: 90px;
+  width: 200px;
+  max-width: 200px;
+}
+table.changes th.col-created,
+table.changes td.col-created {
+  min-width: 80px;
+  width: 110px;
+  max-width: 110px;
+}
+table.changes th.col-updated,
+table.changes td.col-updated {
+  min-width: 80px;
+  width: 110px;
+  max-width: 110px;
+}
+table.changes th.col-merged,
+table.changes td.col-merged {
+  min-width: 70px;
+  width: 110px;
+  max-width: 110px;
+}
+table.changes th.col-state,
+table.changes td.col-state {
+  min-width: 60px;
+  width: 90px;
+  max-width: 90px;
+}
+table.changes th.col-inreview,
+table.changes td.col-inreview {
+  min-width: 80px;
+  width: 160px;
+  max-width: 160px;
+}
+.reviewlist table.reviews th:nth-child(1),
+.reviewlist table.reviews td:nth-child(1):not([colspan]) {
+  min-width: 200px;
+}
+.reviewlist table.reviews th:nth-child(2),
+.reviewlist table.reviews td:nth-child(2):not([colspan]) {
+  min-width: 50px;
+  width: 80px;
+  max-width: 80px;
+}
+.reviewlist table.reviews th:nth-child(3),
+.reviewlist table.reviews td:nth-child(3):not([colspan]) {
+  min-width: 100px;
+  width: 160px;
+  max-width: 160px;
+}
+.reviewlist table.reviews th:nth-child(4),
+.reviewlist table.reviews td:nth-child(4):not([colspan]) {
+  min-width: 120px;
+  width: 320px;
+  max-width: 320px;
+}
+.reviewlist table.reviews th:nth-child(5),
+.reviewlist table.reviews td:nth-child(5):not([colspan]) {
+  min-width: 70px;
+  width: 110px;
+  max-width: 110px;
+}
+.reviewlist table.reviews th:nth-child(6),
+.reviewlist table.reviews td:nth-child(6):not([colspan]) {
+  min-width: 80px;
+  width: 130px;
+  max-width: 130px;
+}
+.reviewlist table.reviews th:nth-child(7),
+.reviewlist table.reviews td:nth-child(7):not([colspan]) {
+  min-width: 80px;
+  width: 150px;
+  max-width: 150px;
+}
+.reviewlist table.reviews th:nth-child(8),
+.reviewlist table.reviews td:nth-child(8):not([colspan]) {
+  min-width: 60px;
+  width: 90px;
+  max-width: 90px;
+}
+table.issuesgrid th:nth-child(1),
+table.issuesgrid td:nth-child(1):not([colspan]) {
+  min-width: 80px;
+  width: 180px;
+  max-width: 180px;
+}
+table.issuesgrid th:nth-child(2),
+table.issuesgrid td:nth-child(2):not([colspan]) {
+  min-width: 60px;
+  width: 120px;
+  max-width: 120px;
+}
+table.issuesgrid th:nth-child(3),
+table.issuesgrid td:nth-child(3):not([colspan]) {
+  min-width: 200px;
+}
+table.issuesgrid th:nth-child(4),
+table.issuesgrid td:nth-child(4):not([colspan]) {
+  min-width: 80px;
+  width: 180px;
+  max-width: 180px;
+}
+table.issuesgrid th:nth-child(5),
+table.issuesgrid td:nth-child(5):not([colspan]) {
+  min-width: 70px;
+  width: 110px;
+  max-width: 110px;
+}
+table.issuesgrid th:nth-child(6),
+table.issuesgrid td:nth-child(6):not([colspan]) {
+  min-width: 60px;
+  width: 90px;
+  max-width: 90px;
+}
+table.issuesgrid th:nth-child(7),
+table.issuesgrid td:nth-child(7):not([colspan]) {
+  min-width: 200px;
+  width: 480px;
+  max-width: 480px;
+}
+table.localgrid th:nth-child(1),
+table.localgrid td:nth-child(1):not([colspan]) {
+  min-width: 60px;
+  width: 100px;
+  max-width: 100px;
+}
+table.localgrid th:nth-child(2),
+table.localgrid td:nth-child(2):not([colspan]) {
+  min-width: 120px;
+  width: 300px;
+  max-width: 300px;
+}
+table.localgrid th:nth-child(3),
+table.localgrid td:nth-child(3):not([colspan]) {
+  min-width: 120px;
+}
+table.localgrid th:nth-child(4),
+table.localgrid td:nth-child(4):not([colspan]) {
+  min-width: 80px;
+  width: 220px;
+  max-width: 220px;
+}
+table.localgrid th:nth-child(5),
+table.localgrid td:nth-child(5):not([colspan]) {
+  min-width: 60px;
+  width: 100px;
+  max-width: 100px;
+}
+table.localgrid th:nth-child(6),
+table.localgrid td:nth-child(6):not([colspan]) {
+  min-width: 50px;
+  width: 90px;
+  max-width: 90px;
+}
+table.localgrid th:nth-child(7),
+table.localgrid td:nth-child(7):not([colspan]) {
+  min-width: 70px;
+  width: 140px;
+  max-width: 140px;
+}
+table.localgrid th:nth-child(8),
+table.localgrid td:nth-child(8):not([colspan]) {
+  min-width: 70px;
+  width: 110px;
+  max-width: 110px;
+}
+@media (min-width: 2200px) {
+  table.changes th.col-title,
+  table.changes td.col-title {
+    min-width: 400px;
   }
-  table.adaptive td.mono.muted.small {
-    max-width: 340px;
+}
+@media (max-width: 1850px) {
+  table.changes th.col-title,
+  table.changes td.col-title {
+    min-width: 160px;
   }
+}
+/* A value that is longer than the column ends in an ellipsis, and its tooltip holds the whole value. */
+table.changes td.col-repo,
+table.changes td.col-comments,
+table.changes td.col-inreview,
+table.changes td.col-stack {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.branchline {
+  display: flex;
+  /* The behind badge goes under the branches when the column is narrow. */
+  flex-wrap: wrap;
+  align-items: center;
+}
+.branchline .branches {
+  display: flex;
+  white-space: pre;
+  /* A line that does not wrap would hold the column wide, so its cap follows the window. */
+  max-width: clamp(160px, 20vw, 640px);
+  overflow: hidden;
+}
+/* The source branch gives way first, so the target stays in view. */
+.branchline .source {
+  flex-shrink: 20;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.branchline .target {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1850px) {
+  .branchline .branches {
+    max-width: clamp(120px, 10vw, 180px);
+  }
+}
+.branchline .branchbadge {
+  flex: none;
+}
+table.changes th,
+table.changes td {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+table.changes .pipeline {
+  flex-wrap: nowrap;
+}
+/* Up to two lines of seven circles. The overlap goes on every circle, so a second line starts where the first one does. */
+table.changes .avatars {
+  flex-wrap: wrap;
+  /* The default gap would make each circle wider than the line math expects. */
+  gap: 2px 0;
+  padding-left: 6px;
+  max-width: 118px;
+}
+table.changes .avatars .avatar,
+table.changes .avatars .avatar + .avatar {
+  margin-left: -6px;
 }
 table.adaptive thead th:not(:has(button)) {
   color: var(--muted);
@@ -1786,6 +2078,14 @@ table.adaptive thead th:not(:has(button)) {
 
 table.adaptive thead th {
   white-space: nowrap;
+}
+
+/* Between the two column drops, a two-word header may take two lines, so the row still fits. */
+@media (max-width: 1850px) {
+  table.adaptive thead th,
+  table.adaptive thead th button {
+    white-space: normal;
+  }
 }
 
 /* The picture diff: the old and the new picture side by side */

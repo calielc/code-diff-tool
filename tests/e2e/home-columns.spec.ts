@@ -414,3 +414,26 @@ test('in a window of 1100 pixels the panel stays at the right of the list, and t
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
   await started.app.close()
 })
+
+test('the grid of reviews fills a wide window, and the spare room goes to the name', async () => {
+  // Arrange
+  const env = makeEnv()
+  seedReview(env, 'R-1')
+  const started = await launch(env, mrFixture('team/backend/x', 12, env.shas.a, env.shas.b))
+  forge = started.forge
+  const page = await home(started.app)
+
+  // Act
+  await page.setViewportSize({ width: 2400, height: 900 })
+  const table = page.locator('table.reviews')
+  await expect(table).toBeVisible({ timeout: SHORT })
+  const fill = await table.evaluate((t) => t.getBoundingClientRect().width / t.parentElement!.clientWidth)
+  const name = (await table.locator('thead th').nth(0).boundingBox())!.width
+  const issues = (await table.locator('thead th').nth(1).boundingBox())!.width
+
+  // Assert
+  expect(fill).toBeGreaterThan(0.98)
+  expect(issues).toBeLessThanOrEqual(100)
+  expect(name).toBeGreaterThan(issues * 3)
+  await started.app.close()
+})

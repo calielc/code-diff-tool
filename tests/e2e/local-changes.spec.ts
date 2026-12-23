@@ -73,6 +73,12 @@ test('reviews the worktrees and branches of a local repo: no forge, the diff com
   await expect(page.getByTestId('local-table')).toContainText('feat/wt + uncommitted')
   await expect(page.getByTestId('local-table')).toContainText('main')
 
+  // The grid of local changes fills its window, and the number column stays narrow
+  await page.setViewportSize({ width: 2400, height: 900 })
+  const grid = page.getByTestId('local-table')
+  expect(await grid.evaluate((t) => t.getBoundingClientRect().width / t.parentElement!.clientWidth)).toBeGreaterThan(0.98)
+  expect((await grid.locator('thead th').nth(0).boundingBox())!.width).toBeLessThanOrEqual(120)
+
   // New work in the worktree is noticed, and the banner names the branch, not a change request number.
   writeFileSync(join(wt, 'more.txt'), 'one more file\n')
   await expect(page.getByTestId('refresh-banner')).toContainText('New local changes on feat/wt + uncommitted', { timeout: 15_000 })

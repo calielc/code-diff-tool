@@ -81,7 +81,7 @@ export function IssuesTab(): React.JSX.Element {
           {summary}
         </span>
       </p>
-      <table className="reviews">
+      <table className="reviews issuesgrid">
         <thead>
           <tr>
             {COLUMNS.map((c) => (

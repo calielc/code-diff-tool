@@ -27,6 +27,9 @@ export async function readUiPrefs(): Promise<UiPrefs> {
   return load()
 }
 
+/** Resolves when every write that was asked for is on disk, or has failed. The app waits for it before it quits. */
+export const flushUiPrefs = (): Promise<unknown> => queue
+
 function write(change: (prefs: UiPrefs) => void): Promise<void> {
   const run = async (): Promise<void> => {
     const prefs = await load()

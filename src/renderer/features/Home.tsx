@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fullDateTime, relativeTime } from '@shared/relative-time'
 import { reviewLabel, reviewLabelTip, reviewWithId, type ReviewSummary } from '@shared/review'
 import type { LaunchRequest } from '@shared/launch'
+import type { MrStateKey } from '@shared/mr-table'
 import { parseChoice, parseSort, parseText } from '@shared/view-prefs'
 import { api } from '../api'
 import { useNavField } from '../nav'
@@ -10,6 +11,7 @@ import { AddToReview } from './AddToReview'
 import { NewReview } from './NewReview'
 import { MineList } from './MineList'
 import { useMine } from './useMine'
+import { StateIcon } from './ui'
 import { PIPELINE_BADNESS, pendingChanges, REVIEW_POLL_MS, type ReviewStatus } from '@shared/review-status'
 
 type Tab = 'reviews' | 'assigned' | 'reviewer'
@@ -467,6 +469,26 @@ const STATE_WORDS = [
   ['closed', 'closed']
 ] as const
 
+/** The states of the changes of one review: an icon, the number and the word. A done review says all merged in place of its merged pill. */
+function StatePills(props: { states: Record<MrStateKey, number>; done: boolean }): React.JSX.Element {
+  return (
+    <>
+      {props.done && (
+        <span className="ok-text strong">
+          <StateIcon kind="merged" />
+          all merged
+        </span>
+      )}
+      {STATE_WORDS.filter(([k]) => props.states[k] > 0 && !(props.done && k === 'merged')).map(([k, word]) => (
+        <span key={k} className={`statepill ${k}`}>
+          <StateIcon kind={k} />
+          {props.states[k]} {word}
+        </span>
+      ))}
+    </>
+  )
+}
+
 /** The Changes, Approved, Comments and Pipelines cells of a review row. `undefined` is a status that is still read, and `null` one that could not be read. */
 function StatusCells(props: { status: ReviewStatus | null | undefined }): React.JSX.Element {
   const s = props.status
@@ -505,12 +527,7 @@ function StatusCells(props: { status: ReviewStatus | null | undefined }): React.
           <span className="muted">–</span>
         ) : (
           <span className="statepills">
-            {done && <span className="ok-text strong">all merged</span>}
-            {STATE_WORDS.filter(([k]) => s.states[k] > 0 && !(done && k === 'merged')).map(([k, word]) => (
-              <span key={k} className={`statepill ${k}`}>
-                {s.states[k]} {word}
-              </span>
-            ))}
+            <StatePills states={s.states} done={done} />
           </span>
         )}
       </td>
@@ -625,12 +642,7 @@ function ReviewPreview(props: {
             {s === null && <span className="muted">Could not be read</span>}
             {s && (
               <span className="statepills">
-                {done && <span className="ok-text strong">all merged</span>}
-                {STATE_WORDS.filter(([k]) => s.states[k] > 0 && !(done && k === 'merged')).map(([k, word]) => (
-                  <span key={k} className={`statepill ${k}`}>
-                    {s.states[k]} {word}
-                  </span>
-                ))}
+                <StatePills states={s.states} done={done} />
                 {STATE_WORDS.every(([k]) => s.states[k] === 0) && <span className="muted">–</span>}
               </span>
             )}

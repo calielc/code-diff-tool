@@ -915,10 +915,6 @@ table.diff td.ln:first-child {
   align-items: center;
   gap: 6px;
 }
-.titlecell {
-  max-width: 420px;
-}
-
 .trow.soft {
   background: color-mix(in srgb, var(--seg-on) 55%, transparent);
   color: var(--accent);
@@ -1007,7 +1003,6 @@ table.diff td.ln:first-child {
   font-weight: 500;
 }
 .stackpill,
-.automerge,
 .branchbadge {
   display: inline-block;
   padding: 0 7px;
@@ -1021,10 +1016,26 @@ table.diff td.ln:first-child {
   color: var(--muted);
   border: 1px solid var(--line);
 }
-.automerge {
-  margin-left: 4px;
-  background: var(--seg-on);
+.statecell {
+  white-space: nowrap;
+}
+.statemark {
+  margin-left: 2px;
+}
+.statemark.automerge {
   color: var(--accent);
+}
+.statemark.conflicts {
+  color: var(--note-fg);
+}
+/* Read by a screen reader, and not drawn. */
+.vhidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .branchbadge {
   margin-left: 6px;
@@ -1038,8 +1049,10 @@ table.diff td.ln:first-child {
   background: var(--note-bg);
   color: var(--note-fg);
 }
-.titlecell {
-  min-width: 240px;
+/* The title is the one cell of a change that wraps. The headers and the dates keep one line. */
+table.changes thead th,
+table.changes td.small {
+  white-space: nowrap;
 }
 .pipeline {
   display: flex;
@@ -1299,10 +1312,24 @@ table.diff td.ln:first-child {
   color: inherit;
 }
 
-/* the Mark as ready and Mark as draft buttons in the State cell */
+/* the state icons of the State cell */
 .statepill,
-.automerge {
+.statemark {
   vertical-align: middle;
+}
+.statemark,
+.statepill.stateicon {
+  display: inline-flex;
+}
+.statepill.stateicon {
+  padding: 0;
+  background: none;
+}
+.statepill.stateicon.draft {
+  color: var(--muted);
+}
+.statepill.stateicon + .statemark {
+  margin-left: 4px;
 }
 .markbtn {
   display: inline-flex;

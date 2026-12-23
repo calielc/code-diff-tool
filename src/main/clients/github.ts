@@ -1,3 +1,4 @@
+import { recheckConflicts } from './recheck'
 import type { Approvals, ChangeInfo, ChangeRef, ChangeSnapshot, Note, Person, PipelineJob, ReviewerState, Thread } from '@shared/provider'
 import { mineReviewers } from '@shared/my-changes'
 import { forgeApi, forgePaged, githubAt } from './forge-api'
@@ -49,6 +50,8 @@ export function mapPull(ref: ChangeRef, pr: J, people: Record<string, Person>): 
     mergedAt: strOrNull(pr.merged_at),
     closedAt: state === 'closed' ? strOrNull(pr.closed_at) : null,
     autoMerge: { enabled: state === 'opened' && !!pr.auto_merge, by: strOrNull(pr.auto_merge?.enabled_by?.login) },
+    // mergeable is false only when the merge commit cannot be made, and null while GitHub works it out.
+    conflicts: state !== 'opened' ? false : pr.mergeable === null ? null : pr.mergeable === false,
     diffRefs: { base: baseSha, start: baseSha, head: str(pr.head?.sha) },
     pipeline: null, // filled from the check runs of the head commit
     userNotesCount: (typeof pr.comments === 'number' ? pr.comments : 0) + (typeof pr.review_comments === 'number' ? pr.review_comments : 0),
@@ -173,6 +176,7 @@ export async function readPull(ref: ChangeRef): Promise<ChangeSnapshot> {
     readThreads(ref, people)
   ])
   const info = mapPull(ref, pr, people)
+  if (info.conflicts === null) info.conflicts = await recheckConflicts(async () => (await readPullInfo(ref)).conflicts)
   if (info.state === 'opened') info.behindTarget = await readBehind(ref, info)
   const runs = await forgePaged<J>(
     at(ref),

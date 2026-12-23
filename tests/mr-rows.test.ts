@@ -92,6 +92,7 @@ const snapshotRow = (n: number, over: { state?: ChangeState; draft?: boolean; ap
     mergedAt: null,
     closedAt: null,
     autoMerge: { enabled: false, by: null },
+    conflicts: false,
     diffRefs: { base: 'a', start: 'a', head: 'b' },
     pipeline: null,
     userNotesCount: 0,

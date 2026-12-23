@@ -15,6 +15,7 @@ import { registerImageHandlers } from './ipc/images'
 import { currentTheme, registerThemeHandlers, setTheme } from './ipc/theme'
 import { prefetchMine } from './services/mine-prefetch'
 import { registerPrefsHandlers } from './ipc/prefs'
+import { flushUiPrefs } from './services/ui-prefs'
 import { registerViewedHandlers } from './ipc/viewed'
 import { registerChangesHandlers } from './ipc/changes'
 import { registerLaunchHandlers, receiveLaunch } from './ipc/launch'
@@ -141,7 +142,8 @@ if (!app.requestSingleInstanceLock()) {
     stopping = true
     e.preventDefault()
     cancelAllChats()
-    void stopAllRuns().finally(() => app.quit())
+    // A setting that changed just before the quit is still on its way to the disk.
+    void Promise.allSettled([stopAllRuns(), flushUiPrefs()]).finally(() => app.quit())
   })
 
   app.on('window-all-closed', () => {

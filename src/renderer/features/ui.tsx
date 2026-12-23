@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Block, Inline } from '@shared/comments'
 import { parseMarkdown } from '@shared/comments'
+import type { MrStateKey } from '@shared/mr-table'
 import type { Person } from '@shared/provider'
 import { fullDateTime, relativeTime } from '@shared/relative-time'
 import { api } from '../api'
@@ -117,5 +118,54 @@ export function Markdown({ text }: { text: string }): React.JSX.Element {
         )
       })}
     </div>
+  )
+}
+
+export type StateIconKind = MrStateKey | 'automerge' | 'conflicts'
+
+/** The icons of the change states and their marks, drawn as lines on a 16 by 16 grid. */
+const STATE_ICON: Record<StateIconKind, React.JSX.Element> = {
+  draft: <circle cx="8" cy="8" r="6" strokeDasharray="2.4 2.3" />,
+  opened: (
+    <>
+      <circle cx="4" cy="3.5" r="1.8" />
+      <circle cx="4" cy="12.5" r="1.8" />
+      <circle cx="12" cy="12.5" r="1.8" />
+      <path d="M4 5.3v5.4M12 10.7V6a2.5 2.5 0 0 0-2.5-2.5H8M9.8 1.7L8 3.5l1.8 1.8" />
+    </>
+  ),
+  merged: (
+    <>
+      <circle cx="4" cy="3.5" r="1.8" />
+      <circle cx="4" cy="12.5" r="1.8" />
+      <circle cx="12" cy="8" r="1.8" />
+      <path d="M4 5.3v5.4M4 5.3C4.5 7.5 6.5 8 10.2 8" />
+    </>
+  ),
+  closed: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M5.7 5.7l4.6 4.6M10.3 5.7l-4.6 4.6" />
+    </>
+  ),
+  automerge: <path d="M9 1.5L3.5 9h4L7 14.5 12.5 7h-4z" />,
+  conflicts: <path d="M8 2.2l6.3 11.3H1.7zM8 6.3v3.4M8 11.6v.1" />
+}
+
+export function StateIcon(props: { kind: StateIconKind }): React.JSX.Element {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="13"
+      height="13"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {STATE_ICON[props.kind]}
+    </svg>
   )
 }

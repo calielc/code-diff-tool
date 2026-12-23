@@ -210,6 +210,8 @@ export interface SeedChange {
   mergedAt?: string
   /** Auto-merge is on, set by the viewer. */
   autoMerge?: boolean
+  /** The change does not merge cleanly into its target. */
+  conflicts?: boolean
   /** False when the viewer is not an eligible approver. True by default. */
   userCanApprove?: boolean
   /** Every call of the full read of this change waits this long. It wins over the option of the same name. */
@@ -433,6 +435,7 @@ function fullRead(changes: SeedChange[], opts: ChangesOptions): Fixture {
           created_at: createdOf(c),
           merged_at: mergedOf(c),
           closed_at: c.state === 'closed' ? c.updatedAt : null,
+          has_conflicts: c.conflicts === true,
           merge_when_pipeline_succeeds: c.autoMerge === true,
           merge_user: c.autoMerge ? { username: VIEWER } : null,
           diff_refs: { base_sha: baseSha(c), start_sha: baseSha(c), head_sha: headSha(c) },
@@ -499,6 +502,8 @@ function fullRead(changes: SeedChange[], opts: ChangesOptions): Fixture {
           base: { ref: c.targetBranch ?? 'main', sha: baseSha(c) },
           comments: 0,
           review_comments: threadsOf(c).length,
+          mergeable: c.conflicts !== true,
+          mergeable_state: c.conflicts ? 'dirty' : 'clean',
           auto_merge: c.autoMerge ? { enabled_by: { login: VIEWER } } : null,
           requested_reviewers: requested.map((login) => ({ login, avatar_url: null }))
         }

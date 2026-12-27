@@ -89,6 +89,7 @@ export async function loadSections(session: Session): Promise<void> {
   sessions.set(session.slug, session)
   if (running.has(session.slug)) return // a run is in progress: its state stays, and its end checks the page against this session
   const { document, problems } = await readSaved(session)
+  if (running.has(session.slug)) return // a run started during the read: its state is newer than this one
   set(session.slug, { pending: false, document, problems: document ? [] : problems, error: null, context: document ? 'ready' : null })
 }
 

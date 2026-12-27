@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,6 +22,21 @@ import { resetWorkspaceCache } from '../src/main/services/workspace'
 import { SECTIONS_PROMPT_VERSION } from '../src/shared/sections'
 import type { FakeForge } from './fakes/fake-forge'
 import { stopFakeForge, useFakeForge } from './fakes/use-fake-forge'
+
+/** A test sets `hold` to keep back the next read of a saved page. Every other read goes straight to the disk. */
+const reads = vi.hoisted(() => ({ hold: null as Promise<void> | null }))
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>()
+  const readFile = async (...a: Parameters<typeof real.readFile>): ReturnType<typeof real.readFile> => {
+    const hold = reads.hold
+    if (hold && String(a[0]).endsWith('sections.json')) {
+      reads.hold = null
+      await hold
+    }
+    return real.readFile(...a)
+  }
+  return { ...real, readFile }
+})
 
 const fakeClaude = resolve(__dirname, 'fakes/fake-claude.mjs')
 const P = encodeURIComponent('team/backend/x')
@@ -120,6 +135,19 @@ describe('a build', () => {
     expect(sectionsStateOf('R-1')).toMatchObject({ pending: false, error: null, document: null, problems: [] })
     expect(calls()).toHaveLength(0)
     expect(existsSync(join(dir, 'sections.json'))).toBe(false)
+  })
+
+  it('leaves the state of a run alone when the run started while the build was still reading the saved page', async () => {
+    let release = (): void => undefined
+    reads.hold = new Promise<void>((done) => (release = done))
+    const loading = loadSections(sessionOf('R-1')!)
+    process.env.FAKE_CLAUDE_SLEEP_MS = '500'
+    await begin()
+    release()
+    await loading
+    expect(sectionsStateOf('R-1').pending).toBe(true)
+    await waitDone()
+    expect(sectionsStateOf('R-1').document?.sections).toHaveLength(1)
   })
 
   it('shows a saved page that still matches, and holds back one that is out of date, with no run in both cases', async () => {

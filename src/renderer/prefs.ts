@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { UiPrefs } from '@shared/types'
 import { api } from './api'
 
@@ -24,9 +24,28 @@ export function readPref<T>(scope: string, key: string, parse: (v: unknown) => T
   return parse(cache[scope]?.[key])
 }
 
+type Listener = (value: unknown) => void
+const listeners = new Map<string, Set<Listener>>()
+const at = (scope: string, key: string): string => `${scope}\u0000${key}`
+
+/** Calls `fn` when a setting is changed from outside its screen, for example by the control interface. It gives back the way to stop. */
+export function watchPref(scope: string, key: string, fn: Listener): () => void {
+  const id = at(scope, key)
+  const set = listeners.get(id) ?? new Set<Listener>()
+  set.add(fn)
+  listeners.set(id, set)
+  return () => void set.delete(fn)
+}
+
 export function savePref(scope: string, key: string, value: unknown): void {
   cache = { ...cache, [scope]: { ...cache[scope], [key]: value } }
   void api.prefs.set(scope, key, value).catch(() => undefined)
+}
+
+/** Saves a setting like a click would, and tells the screen that shows it. A screen that is not open reads the new value when it opens. */
+export function applyPref(scope: string, key: string, value: unknown): void {
+  savePref(scope, key, value)
+  for (const fn of listeners.get(at(scope, key)) ?? []) fn(value)
 }
 
 /**
@@ -42,6 +61,17 @@ export function usePref<T>(
   const [value, setValue] = useState<T>(() => readPref(scope, key, parse))
   // The latest value, so that two changes in one event, each built on the one before, both count.
   const latest = useRef(value)
+  const parseRef = useRef(parse)
+  parseRef.current = parse
+  useEffect(
+    () =>
+      watchPref(scope, key, (raw) => {
+        const v = parseRef.current(raw)
+        latest.current = v
+        setValue(v)
+      }),
+    [scope, key]
+  )
   const set = useCallback(
     (next: T | ((previous: T) => T)): void => {
       const v = typeof next === 'function' ? (next as (previous: T) => T)(latest.current) : next

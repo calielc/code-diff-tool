@@ -54,7 +54,8 @@ export function registerUpdateHandlers(beforeInstall: () => Promise<unknown>): v
     // The app still tells about a newer version, with a link to its page.
   }
   service = new UpdateService({
-    current: app.getVersion(),
+    // An app that is not packaged reports "0.0" on Linux, so a test gives the version.
+    current: (test && process.env['CODEDIFF_UPDATE_CURRENT']) || app.getVersion(),
     url: testUrl ?? `https://api.github.com/repos/${REPO}/releases`,
     filePrefix: testUrl ? '' : `https://github.com/${REPO}/releases/download/`,
     wanted: process.platform === 'darwin' ? (n) => n.endsWith('.dmg') : (n) => n === 'latest.yml',

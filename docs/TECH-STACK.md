@@ -149,7 +149,7 @@ The workflow `.github/workflows/release.yml` gives each merge to `main` a versio
 - `electron-updater` normally reads the latest release only. So the app gives it the folder of the chosen release as a `generic` feed. It downloads the installer, checks the SHA-512 hash and runs the installer without questions at the restart or when the app closes.
 - The installers are not signed, so the hash protects against a broken download only. Who can change a release on GitHub can change what the apps install.
 - The app replaces itself only when the uninstaller is next to it, which the Windows installer puts there. macOS needs a Developer ID signature for this, which the app does not have.
-- `CODEDIFF_UPDATE_URL` points the check at another address, and it works only when `CODEDIFF_TEST=1`. A test run without it does not check.
+- `CODEDIFF_UPDATE_URL` points the check at another address, and `CODEDIFF_UPDATE_CURRENT` replaces the version of the app. Both work only when `CODEDIFF_TEST=1`. A test run without it does not check.
 
 ## 11. Decisions and why
 

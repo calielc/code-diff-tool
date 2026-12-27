@@ -20,7 +20,6 @@ test('a newer release with installers shows a notice, and a ready update offers 
     prerelease: false,
     assets: files.map((name) => ({ name, state: 'uploaded', browser_download_url: `https://example.com/${name}` }))
   })
-  // The version of an app that is not packaged is the one of Electron or of package.json, so the release is far above both.
   const releases = createServer((_req, res) => res.end(JSON.stringify([release('900.0.1', []), release('900.0.0', ['latest.yml', 'App.dmg'])])))
   await new Promise<void>((done) => releases.listen(0, '127.0.0.1', done))
   const forge = await startFakeForge({ 'GET user': { json: { username: 'me' } } })
@@ -30,6 +29,7 @@ test('a newer release with installers shows a notice, and a ready update offers 
       ...process.env,
       CODEDIFF_USER_DATA: ud,
       ...forgeEnv(forge.url),
+      CODEDIFF_UPDATE_CURRENT: '899.0.0',
       CODEDIFF_UPDATE_URL: `http://127.0.0.1:${(releases.address() as AddressInfo).port}/`
     } as Record<string, string>
   })

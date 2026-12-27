@@ -13,6 +13,7 @@ import type { PendingComment, SubmitInput, ThreadsAnswer, UrlSubmitInput } from 
 import type { WatchMessage } from './watch'
 import type { BuildProgress, BuildResult, CheckResult, ReviewSummary } from './review'
 import type { ReviewStatus } from './review-status'
+import type { UpdateState } from './update'
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -234,6 +235,14 @@ export interface CodeDiffApi {
     dropSnapshots(urls: string[]): Promise<void>
     /** The actions of the review (approve, revoke, review text, mark as ready or draft), by change url. Answers like review.submit, with the error text of each failed url. */
     submit(req: UrlSubmitInput): Promise<Result<Record<string, string>>>
+  }
+  update: {
+    /** The newer version that the app found, if any. */
+    get(): Promise<UpdateState | null>
+    /** Closes the app, installs the update that is ready and starts the app again. */
+    install(): Promise<void>
+    /** The app found or downloaded a newer version. */
+    onChanged(cb: (state: UpdateState) => void): () => void
   }
   events: {
     /** Developer menu item. Returns an unsubscribe function (file 05 section 9.3, push channels). */

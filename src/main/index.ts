@@ -23,6 +23,7 @@ import { parseLaunchRequest, PROTOCOL } from '@shared/launch'
 import { stopAllRuns, markStaleRecords } from './services/ai-runs'
 import { readAppState } from './services/app-state'
 import { registerIssueHandlers } from './ipc/issues'
+import { registerUpdateHandlers } from './ipc/updates'
 import { applySavedLlmConfig, registerLlmHandlers } from './ipc/llm'
 import { buildMenu } from './menu'
 import { setAppOrigins } from './ipc/guard'
@@ -123,6 +124,7 @@ if (!app.requestSingleInstanceLock()) {
     registerReviewHandlers()
     registerCommentHandlers()
     registerIssueHandlers()
+    registerUpdateHandlers(stopWork)
     main = createWindow()
     // The Theme menu marks the saved theme. A choice from the menu or from the page saves it, tells the windows and marks the menu again.
     const showMenu = async (): Promise<void> => buildMenu(liveMain, await currentTheme(), (id) => void setTheme(id).then(showMenu))
@@ -136,14 +138,17 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   // Every running AI run stops when the app closes, so the AI tool never outlives it and never keeps costing credit.
+  const stopWork = (): Promise<unknown> => {
+    cancelAllChats()
+    // A setting that changed just before the quit is still on its way to the disk.
+    return Promise.allSettled([stopAllRuns(), flushUiPrefs()])
+  }
   let stopping = false
   app.on('before-quit', (e) => {
     if (stopping) return
     stopping = true
     e.preventDefault()
-    cancelAllChats()
-    // A setting that changed just before the quit is still on its way to the disk.
-    void Promise.allSettled([stopAllRuns(), flushUiPrefs()]).finally(() => app.quit())
+    void stopWork().finally(() => app.quit())
   })
 
   app.on('window-all-closed', () => {

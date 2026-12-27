@@ -47,10 +47,12 @@ The app is not affiliated with Anthropic, OpenAI, GitLab, GitHub or Atlassian. I
 
 ## Download
 
-The installers for Windows and macOS are on the Releases page of this repository. A release has them only after the maintainer builds them, so a new minor or patch release can come without files. The installers are not signed.
+The installers for Windows and macOS are on the Releases page of this repository. A release has them only after the maintainer builds them, so a new minor or patch release can come without files. The installers are not signed. Every major release gets them by itself.
 
 - Windows: run `Code-Diff-Tool-<version>-win-x64.exe`. Windows SmartScreen warns about an unknown publisher. Choose "More info", then "Run anyway".
 - macOS: open the `.dmg` for your Mac and drag the app to Applications. Use `arm64` for Apple Silicon and `x64` for an Intel Mac. The app is not notarized. The first time, open it with a right click and choose "Open".
+
+The installed Windows app keeps itself up to date. It downloads a newer release that has installers, and a notice offers a restart. On macOS, and for the zip on Windows, the notice has a link to the download page. `docs/FEATURES.md`, section 13, describes it.
 
 ## Requirements
 

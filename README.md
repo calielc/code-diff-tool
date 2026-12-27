@@ -11,8 +11,11 @@ The picture shows made-up data. `docs/FEATURES.md` describes every feature with 
 - A review holds one or more code changes (change requests, from any mix of repositories and hosts) and one or more issues (Jira issues or spec files).
 - The Issues tab lists the issues with their status and acceptance criteria. You can paste Jira keys or add spec files (`.md`, `.txt` or `.html`).
 - The Code changes tab lists the changes with their state, pipeline, approvals, threads and review status. It shows if a change is behind its target branch. Every column sorts. You can approve, mark as ready or mark as draft from the table.
-- The tabs are Code changes, Summarised, Diff, Issues and Acceptance criteria.
+- The home screen lists your reviews, and the changes that you own or review on every saved host. You can start a review from them.
+- The tabs are Code changes, Diff, Issues and Acceptance criteria. Diff has three views: Summarised, Linear and Stacked.
 - The Diff tab shows the files of all the changes in a tree. You can read the diff inline, side by side or as the final file, with the number of lines around a change that you choose. A noise filter hides blank lines, comments and imports. The characters that changed inside a line are marked.
+- A map beside the scroll bar shows where the changes and the comments are. A find bar holds up to six searches. Long lines can wrap, and the diff can fill the window.
+- A changed picture shows its old and new version, and a changed Markdown file has a preview.
 - Filters by file status, file type and comments (open or resolved). A filter with no button on shows everything.
 - You can pick one commit of a change and see only what it changed, and mark files and commits as viewed. Marking HEAD as viewed marks the commits before it.
 - Comments, replies and review submissions go to GitLab or GitHub. Your comments stay as drafts until you post them.
@@ -36,10 +39,11 @@ The app is not affiliated with Anthropic, OpenAI, GitLab, GitHub or Atlassian. I
 
 ## Keys
 
-- Tabs: `1` to `5` pick a tab. Ctrl+Tab and Ctrl+Shift+Tab go to the next and the prior tab.
-- File tree: the arrow keys move through the rows, Left and Right fold and unfold, and `*` unfolds everything below the row.
+- Tabs: `1` to `6` pick Code changes, Summarised, Linear, Stacked, Issues and Acceptance criteria. Ctrl+Tab and Ctrl+Shift+Tab go to the next and the prior tab.
+- File tree: the arrow keys move through the rows, Left and Right fold and unfold, and `*` unfolds everything below the row. Space marks the focused row as viewed.
 - Files: `n` and `p` open the next and the prior file. `v` marks the open file as viewed and goes on to the next file. Shift+V takes the mark away. With a commit chosen, `v` and Shift+V act on that commit only.
 - Comments: Ctrl+Down goes to the next comment in the open file, and Ctrl+Up to the prior one.
+- Diff: Ctrl+F (Cmd+F on macOS) finds text in the open file. `e` makes the diff fill the window, and restores it.
 
 ## Download
 

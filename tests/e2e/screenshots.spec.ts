@@ -138,7 +138,7 @@ test('screenshots of the main screens', async () => {
     [`GET projects/${P}/merge_requests/104`]: {
       json: {
         web_url: 'https://gitlab.com/team/backend/api-service/-/merge_requests/104',
-        state: 'merged',
+        state: 'opened', // the Summarised page leaves out a merged change
         title: 'APP-101: Publish the generated API clients',
         description: 'Publishes both clients.',
         author: { username: 'sam' },
@@ -334,7 +334,9 @@ test('screenshots of the main screens', async () => {
   await page.setViewportSize({ width: 1600, height: 1500 }) // a tall window, so that the picture shows the index and several sections
   await page.getByTestId('tab-summarised').click()
   await expect(page.getByTestId('sections-view')).toBeVisible()
-  await page.getByTestId('accept-tools').click() // an accepted section is collapsed to its header
+  await page.getByTestId('accept-tools').click()
+  await expect(page.getByTestId('section-tools')).toHaveCount(0) // an accepted section leaves the page
+  await page.getByTestId('hide-done').click() // show it again, collapsed to its header
   await expect(page.getByTestId('section-tools')).toHaveAttribute('data-collapsed', 'true')
   await expect(page.getByTestId('section-thread-ci').getByTestId('thread')).toBeVisible()
   await shot('summarised')

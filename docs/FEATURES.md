@@ -18,7 +18,7 @@ The four columns come from GitLab and GitHub, so they fill in a moment after the
 
 Next to the list, a card shows the review you click. The card shows the title, the issues, the state, the approvals, the comments and the pipelines. It also has links. Each remote change opens in the browser, with the last two parts of its path and its number (for example `backend/x!12`), and the full path is in the tooltip. Each Jira issue opens in the browser when a Jira site is saved. A spec file shows as plain text. A local change has a link that shows its folder in the file manager. The card has the buttons **Open review** and **Delete…**, and the rows of the list keep only the Open button. In a wide window the list takes the free width and the card grows with the window, up to 600 pixels. Under 1280 pixels the card gets narrower and the Issues and Pipelines columns go, because the card shows both. Under 1000 pixels the card goes under the list. Each tab shows its count next to its name. The filter box is in the tab bar, next to **Start review**.
 
-![The Reviews tab of the home screen](docs/images/home.png)
+![The Reviews tab of the home screen](images/home.png)
 
 The home screen has three tabs: Reviews, Owned by me and I am the reviewer. Reviews is the list above and the default. The other two list the change requests from every saved GitLab and GitHub access: the ones assigned to you or created by you (a change that you created counts only while nobody is assigned to it), and the ones that name you as reviewer. GitHub also counts a pull request that you already reviewed. A change with both roles shows in both tabs.
 
@@ -30,9 +30,9 @@ The home screen has three tabs: Reviews, Owned by me and I am the reviewer. Revi
 - A checkbox in each row picks the change. The picks are shared by the two tabs, and a change with both roles counts once. The **Start review** button is in the tab bar, the same on the three tabs. When you pick changes, a bar with the count, the button and **Clear** shows at the foot of the window. With changes picked and at least one readable review, the button has an arrow. It opens a list of the existing reviews, the most recently opened first. Choosing one opens the dialog Add to review with all the picked changes, and Add and open adds them to that review, opens it and clears the picks. What the review holds stays, and nothing is added twice. The arrow is off while the Prerequisites are not ready. The bar stays at the bottom of the window while you scroll, so the button is always in reach. With changes picked, it shows **Start review (N)** and opens the New review form with the URLs of the picked changes, and the form waits for you to fill in the ID and the issues and press Check. With nothing picked, it shows **Start review** and opens an empty form. In both cases the form asks for the ID and the issues. It is off while the Prerequisites are not ready. The picks clear when the form closes or the review is created.
 - **Refresh** reads the lists again. They are also read again every 60 seconds while one of the two tabs shows, and when the window gains focus after the last read is more than 30 seconds old. A focus read is silent, so the lists do not show as loading, and a focus right after a read does nothing. The update keeps your picks, pills, sort and rows. A host that fails keeps its earlier rows and shows its error line. The lists are read in two calls that run at the same time. The first reads the open and draft changes. It is small, so the rows show as soon as it answers and their details start to load at once, newest first. The second reads the merged and closed changes of the last 30 days. It can be long, so it runs in the background, and the Merged and Closed pills show 0 until it arrives. Then the counts fill in and the open rows stay where they are. The app starts the first call, and then reads the details of the 30 newest changes, when the app starts, so the lists are often ready when you open a tab. It does this only when a GitLab or GitHub access is saved, and the window uses that answer once. The reviewers and approvers come after the first call, one change at a time, with at most 6 at once, and the cells show … until the answer arrives. GitLab needs the approvals call for each change (the reviewers are in the list). GitHub needs the pull request and its reviews. A change that did not change is not read again. A failed call leaves a dash for that change and no error line. When one host fails, one line names the host and the other host still shows. With no GitLab or GitHub access, the tabs say so and a button opens the Prerequisites.
 
-![The Owned by me tab: the shared table with the Open state pill on and the rows grouped by state](docs/images/home-assigned.png)
+![The Owned by me tab: the shared table with the Open state pill on and the rows grouped by state](images/home-assigned.png)
 
-![The I am the reviewer tab](docs/images/home-reviewer.png)
+![The I am the reviewer tab](images/home-reviewer.png)
 
 - **Start review** opens the New review form. It asks for an ID, an optional title, the issue keys with an optional spec file, and the URLs of the change requests, in that order. The ID is required and unique, and it is the name that a review had before it got a title. It is short: the box takes at most 50 characters. The title box takes at most 200 characters, and every list and the header show only the first 100 of them, with an ellipsis, and a tooltip holds the whole text when something was cut. A review from before these limits may keep a longer ID until you change it. The title is optional, does not need to be unique, and shows after the ID. When you leave the ID empty the app uses the first issue key, or else the first change as `<repository>-<number>`. Two reviews never have the same ID. The comparison ignores capitals and extra spaces. The form shows "A review with the ID … already exists. Choose another ID." under the field and does not run Check until the ID is free. The same rule holds when you save an edited review, which may keep its own ID, and in the app itself, so it also holds for a request from outside. The app makes the folder name of the review from the ID, and adds `-2`, `-3` and so on when it is taken. A different ID can still give a taken folder name, for example `a/b` and `a-b`. A review file from an older version has its old name as its ID and no title. Below the URLs, the **Local changes** part reviews your own work on this machine. **Add local folder…** opens the folder dialog. You pick a repo or any of its worktrees, and the app asks git for the worktrees and local branches of that repo. You tick the ones to review, and each has a **base** choice that starts at the default branch of the repo. The default branch itself is not listed, and the folder you picked starts ticked. The diff then comes from git alone, from the merge base of the two branches. A worktree line also has an **uncommitted** box, ticked at first: the review then holds the changed files and the new files (not ignored by git) of that folder on top of its last commit, shown as `branch + uncommitted`. The folder, its index and its branches are not touched. The review shows the work as it was when it was built, and **Reload** takes it again. A branch that is not checked out in a worktree has no uncommitted work. A local change has no comments, approvals, pipelines or submit step. The check step reads each change and shows what the review will hold. A change with no local clone is skipped, and the list says so. Create and open builds the review.
 - A review is built when it opens. The build shows its stages: finding the clones, checking your login, reading the issues, reading the code changes, fetching the missing commits, diffing the files and preparing the review. A reload builds it again. The Reload button, the Refresh button of the new commits banner and the return of the window focus reload hot: the page stays as it is, with its dialogs, chats and unsent comments, and the new data replaces the old when the build is done. The button says Reloading… meanwhile. If a hot reload fails, a banner says so and the page keeps the last good build. Saving Edit review reloads hard: the page clears and shows the build stages, because the list of changes or issues is different.
@@ -69,7 +69,7 @@ The header shows the ID of the review and after a dash its title, a short line a
 
 ## 4. Issues
 
-![The Issues tab](docs/images/issues.png)
+![The Issues tab](images/issues.png)
 
 The table lists the issues with their type, title, status, assignee, number of criteria and description. A click on a row opens its detail: the summary, the criteria and a link to Jira. The AI tool writes the summary. Every column sorts. The row at the bottom adds Jira keys or URLs, and a button adds spec files.
 
@@ -78,7 +78,7 @@ The table lists the issues with their type, title, status, assignee, number of c
 
 ## 5. Code changes
 
-![The Code changes tab](docs/images/code-changes.png)
+![The Code changes tab](images/code-changes.png)
 
 The table has one row for each change. The columns are Repository, change request, Stack, Title, Pipeline, Author, Reviewers, Approved by, Your review, Comments, Created, Updated, Merged and State, in that order. The Title cell shows the source and target branch. The Reviewers cell shows an avatar for each person asked to review the change. In the Reviewers and Approved by cells the avatars take up to two lines of seven. With more than 14 people, the cell shows 13 avatars and a +N circle, and its tooltip names the others. On GitHub the Reviewers cell also shows the people who already reviewed the change, except the author. A dash means nobody.
 
@@ -93,7 +93,7 @@ The table has one row for each change. The columns are Repository, change reques
 
 ## 6. The Diff tab
 
-![The Diff tab](docs/images/diff.png)
+![The Diff tab](images/diff.png)
 
 ### 6.1 The toolbar
 
@@ -125,7 +125,7 @@ The tree groups the files by repository, change and folder. A box on each row ma
 
 ### 6.3 The file panel
 
-![The diff of one file, side by side](docs/images/side-by-side.png)
+![The diff of one file, side by side](images/side-by-side.png)
 
 The header has two lines. The first has the path, the status of the file (New, Modified, Deleted or Renamed, with the change and repository in its tooltip) and the added and removed line counts. The Stacked view has the same first line. Its second line starts with the stack icon, the number of change requests that change the file and the list of those change requests (for example `!12 !13`), and then the Viewed box and the counts. The second, smaller line has one group with the commit chips inside it (the last 10 commits; older ones are in a "+N more" list), closed by the HEAD chip with its box, because HEAD includes the commits before it, and the view choices of the file at the right end of the line (Diff view and the lines of context for a text file, Side by side, Swipe and Onion skin for a picture). The box of the HEAD chip is the Viewed mark of the file, so there is no separate Viewed button. The body shows the diff in the layout that you chose. A line has a gutter with a `+` button to comment, and a button to ask the AI about the line.
 
@@ -135,7 +135,10 @@ The header has two lines. The first has the path, the status of the file (New, M
   - The text shows at once and the colours follow a moment later, because a worker colours the file in the background. The marks inside a changed line stay visible over the colours.
   - A file with more than 8,000 lines, more than 600,000 characters or a line longer than 1,500 characters stays plain, and the file header says why.
   - The colours are always on. Each theme has its own colours for the code. They have a contrast of 4.5 or more on the plain, the added and the removed backgrounds and on the marks inside a changed line.
-- **Full file** shows the whole new file with the added lines marked.
+- **Final** shows the whole new file with the added lines marked. Section 6.1 describes it.
+
+![The Final view: the whole new file with the added lines marked](images/full-file.png)
+
 - **Find.** Ctrl+F (Cmd+F on macOS) opens a find bar above the file panel. The text that you type is marked in the code of the open file, in the three layouts. A match can cross the colours of a line. The bar holds up to six searches. The button "+ Add" at the end of the last row adds one, and the "×" of a row removes it. With one search, the bar takes one line. Each search has its own colour, its own match counter and its own arrows. Enter goes to the next match of the search that has the focus, Shift+Enter to the prior one. Each search also has two switches: "Aa" matches the case exactly, and "W" matches whole words only. Both are off at first, so a search ignores case and finds parts of words. Where two searches match the same text, the later search shows on top. Escape or the Close button closes the bar and clears the marks. The searches stay when you open another file or change the layout. It searches the code only, not the comments. It is not available in the Summarised tab.
 - **Commits.** The chips in the header list the commits of the change that touched the file. Choose one to see only what it changed, compared with its parent. A banner says which commit it is. Choose HEAD to go back. Comments and threads show at HEAD only, because the lines of a commit are not the lines of HEAD.
 - **Viewed.** The box of the HEAD chip marks the file as viewed (the `v` key does the same). Each commit chip has its own box, and with a commit chosen `v` marks that commit. The app keeps the Viewed marks for each commit only, in one central file, and the HEAD box is worked out from them. Marking HEAD marks every commit that changed the file, and taking the HEAD mark away takes it from all of them. When you mark the commits one by one, the HEAD box turns on with the last one. When one commit loses its mark, the HEAD box turns off and the other commits stay viewed. A file counts as viewed in the tree, the progress bar and the sections when all its commits are viewed, and it does not matter where the mark came from: the HEAD box, a commit chip, the tree, the `v` or Space key, a folder mark or Accept. With a commit chosen, `v` and Shift+V mark and unmark that commit only.
@@ -146,7 +149,7 @@ The header has two lines. The first has the path, the status of the file (New, M
 
 ## 7. Summarised
 
-![The Summarised tab](docs/images/summarised.png)
+![The Summarised tab](images/summarised.png)
 
 The Summarised tab is a page of sections for a bug hunt. It shows the places where a bug can be spotted or a wrong decision can be found, in reading order, and leaves the noise out. A reviewer who reads and accepts every section, "Everything else" included, has seen the whole change.
 
@@ -217,16 +220,19 @@ The Summarised tab is a page of sections for a bug hunt. It shows the places whe
 
 ## 8. Acceptance criteria
 
-![The Acceptance criteria tab](docs/images/criteria.png)
+![The Acceptance criteria tab](images/criteria.png)
 
 Each issue lists its criteria. **Validate ACs** asks the AI tool to check each criterion against the code of all the changes. It says met, partly met or not met, and gives the reason and links to the lines that show it. For a criterion that is not met, it can suggest a comment. A button adds the suggestion as a draft. The button is off when the change has new commits since the check or is no longer open.
 
 ## 9. The AI features
 
-![The AI review box](docs/images/ai-review.png)
+![The AI review box](images/ai-review.png)
 
 - **AI review.** The AI button opens a box. Choose a skill and a model, then start the review. A skill is a markdown file with review rules. One skill is built in. You can point the app at a folder of skill files whose front matter says they are for a code review. The run reads the review context, which is a folder of files that the app writes. It takes a few minutes, and it keeps going when you close the window. Each finding becomes a draft comment that starts with a robot mark, the lens and the severity. A finding with no line becomes a comment on the change.
 - **Chat.** The button at the bottom right opens a chat about the whole review. A chat on one line is available from the gutter. The AI answers with the code of the repositories at hand. A code block of an answer has syntax colours when its fence names a known language, as in three backticks and `ts`. It can propose comments, open a file or mark files as viewed, as cards that you apply or not.
+
+![The chat about the whole review](images/chat.png)
+
 - **Tools.** Claude Code is the default. Codex and a custom command also work. The Prerequisites screen shows the choice. A custom command can use the placeholders `{prompt}`, `{instructions}`, `{model}`, `{effort}`, `{dir}` and `{session}`.
 - The AI tools run with read-only tools. They cannot change a file, and nothing they write reaches a host without your action.
 

@@ -74,5 +74,8 @@ export const CH = {
   changesMine: 'changes:mine',
   changesSnapshot: 'changes:snapshot',
   changesDropSnapshots: 'changes:dropSnapshots',
-  changesSubmit: 'changes:submit'
+  changesSubmit: 'changes:submit',
+  updateGet: 'update:get',
+  updateInstall: 'update:install',
+  updateChanged: 'update:changed'
 } as const

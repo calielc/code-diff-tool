@@ -140,6 +140,15 @@ const api: CodeDiffApi = {
     dropSnapshots: (urls) => ipcRenderer.invoke(CH.changesDropSnapshots, { urls }),
     submit: (req) => ipcRenderer.invoke(CH.changesSubmit, req)
   },
+  update: {
+    get: () => ipcRenderer.invoke(CH.updateGet),
+    install: () => ipcRenderer.invoke(CH.updateInstall),
+    onChanged: (cb) => {
+      const listener = (_e: unknown, s: Parameters<typeof cb>[0]): void => cb(s)
+      ipcRenderer.on(CH.updateChanged, listener)
+      return () => ipcRenderer.removeListener(CH.updateChanged, listener)
+    }
+  },
   events: {
     onOpenDev: (cb) => {
       const listener = (): void => cb()

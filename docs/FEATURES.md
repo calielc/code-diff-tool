@@ -254,3 +254,13 @@ The Theme menu lists System, Tokyo Night, Dracula, Nord, Gruvbox Dark, Solarized
 - Ctrl+F (Cmd+F on macOS): find text in the open file of the Diff tab.
 - Enter sends a chat message, and Shift+Enter adds a line.
 - The Back and Forward buttons of the mouse: go back to the place where you were, and forward again, as in a browser. A place is a screen (Home or a review), the open tab of Home, the open tab of the review and the open file. A click that goes somewhere new drops the places ahead. A dialog that is open keeps the buttons. The code is in `src/shared/nav-history.ts` and `src/renderer/nav.ts`.
+
+## 13. Updates
+
+The app looks for a newer version on GitHub 15 seconds after the start, and then every 4 hours. It only reads the public list of releases. It sends no data about you.
+
+- Only a release with installers counts. A major release has them, and so does any other release that the owner built them for. The app passes over all the other releases.
+- **An installed Windows app** downloads the new version in the background and checks it. Then a notice at the bottom left says that the version is ready. **Restart to update** closes the app, installs the version and starts the app again. An AI run that still works is stopped. **Later** hides the notice, and the version installs when you close the app.
+- **The macOS app and the zip for Windows** cannot replace themselves. The notice has a **Download** button that opens the page of the release, and **Later** hides it until the next start.
+- When a download fails, the notice offers the page of the release, and the app tries again. When a check fails, for example without a network, nothing shows.
+- An app that runs from the source code does not check.

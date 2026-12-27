@@ -42,6 +42,6 @@ Two files hold the details.
 - The app has one window. Two reviews cannot be open side by side.
 - A commit of a file shows without comments or threads, because its lines are not the lines of HEAD. Mapping them is not done.
 - The Diff tab has no per-commit view for the combined view.
-- The installers are not signed, and the macOS app is not notarized. The app does not update itself.
+- The installers are not signed, and the macOS app is not notarized. Only the installed Windows app updates itself.
 - macOS has no automated test run in the CI. The installer workflow builds the macOS app and starts it once.
 - Ideas: a window for each review, the history of a file by commit with blame, and a command palette.

@@ -106,6 +106,8 @@ jobs:
           name: installers-${{ matrix.name }}
           path: |
             release/Code-Diff-Tool-*.exe
+            release/Code-Diff-Tool-*.exe.blockmap
+            release/latest.yml
             release/Code-Diff-Tool-*.dmg
             release/Code-Diff-Tool-*.zip
           if-no-files-found: error
@@ -132,7 +134,9 @@ jobs:
             const path = require('node:path')
             const release = (await github.rest.repos.getReleaseByTag({ ...context.repo, tag: process.env.TAG })).data
             const existing = await github.paginate(github.rest.repos.listReleaseAssets, { ...context.repo, release_id: release.id })
-            for (const name of fs.readdirSync('installers')) {
+            // latest.yml goes last: installed apps read it, and then the installer that it names must be there.
+            const names = fs.readdirSync('installers').sort((a, b) => Number(a === 'latest.yml') - Number(b === 'latest.yml'))
+            for (const name of names) {
               for (const old of existing.filter((asset) => asset.name === name)) {
                 await github.rest.repos.deleteReleaseAsset({ ...context.repo, asset_id: old.id })
               }

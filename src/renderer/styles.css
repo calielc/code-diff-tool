@@ -2228,3 +2228,19 @@ table.adaptive thead th {
 .mdpreview :is(.mdlink, .mdimg) {
   text-decoration: underline dotted;
 }
+
+/* The notice of a newer version. It is over the page and under every dialog. */
+.updatenotice {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+}

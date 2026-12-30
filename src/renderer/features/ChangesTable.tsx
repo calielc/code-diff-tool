@@ -1,22 +1,32 @@
 import { cloneElement, Fragment, useState } from 'react'
-import { approvalCounts, groupTree, stateCounts, toggleMode, type ChangeRow, type ReviewRef, type RowGroup, type RowGroupMode } from '@shared/mr-rows'
+import {
+  approvalCounts,
+  authorOf,
+  approvedByOf,
+  groupTree,
+  reviewersOf,
+  reviewOf,
+  rowComparator,
+  rowStacks,
+  stateCounts,
+  toggleMode,
+  type ChangeRow,
+  type ReviewRef,
+  type RowGroup,
+  type RowGroupMode
+} from '@shared/mr-rows'
 import {
   commentsCell,
-  compareValues,
   formatMrDate,
-  mrSortValue,
   mrStateKey,
   pipelineStages,
-  stackInfo,
   stateActions,
   updatedFilterKey,
   DEFAULT_UPDATED_FILTER,
   UPDATED_FILTER_KEYS,
   type UpdatedFilterKey,
-  yourReview,
   type MrFilters,
   type MrSortKey,
-  type MrSortRow,
   type MrStateKey,
   type StackInfo
 } from '@shared/mr-table'
@@ -108,31 +118,11 @@ const PLACEHOLDER = (
 )
 /** The cell of a value that only a snapshot has: the placeholder while the read is open, a dash when the read failed. */
 const waiting = (row: ChangeRow): React.JSX.Element => <td>{row.stub?.failed ? '–' : PLACEHOLDER}</td>
-const authorOf = (row: ChangeRow): string | null => row.snapshot?.info.author ?? row.stub?.author ?? null
 const isGithub = (row: ChangeRow): boolean => parseChangeUrl(row.url)?.provider === 'github'
-/** A GitHub list gives no reviewers until the snapshot answers, so a stub waits with its approvers. */
-const reviewersOf = (row: ChangeRow): string[] | null =>
-  row.snapshot ? row.snapshot.info.reviewers : row.stub && !(isGithub(row) && row.stub.approvedBy === null) ? row.stub.reviewers : null
-const approvedByOf = (row: ChangeRow): string[] | null => (row.snapshot ? row.snapshot.approvals.approvedBy : (row.stub?.approvedBy ?? null))
-
 function openOutside(e: React.MouseEvent, url: string): void {
   e.preventDefault()
   e.stopPropagation()
   void api.system.openExternal(url)
-}
-
-function reviewOf(row: ChangeRow): ReturnType<typeof yourReview> | null {
-  const s = row.snapshot
-  if (!s) return null
-  return yourReview({
-    state: s.info.state,
-    draft: s.info.draft,
-    author: s.info.author,
-    viewer: row.viewer,
-    viewerState: s.viewerState,
-    userCanApprove: s.approvals.userCanApprove,
-    userHasApproved: s.approvals.userHasApproved
-  })
 }
 
 /** The most circles that one cell shows, on two lines of seven. With more people, the last circle is a count, and its tooltip names the rest. */
@@ -507,56 +497,8 @@ export function ChangesTable(props: ChangesTableProps): React.JSX.Element {
     ;(props.onCollapsed ?? setOwnCollapsed)(next)
   }
 
-  const stacks = stackInfo(
-    rows.flatMap((row) =>
-      row.snapshot
-        ? [
-            {
-              key: row.id,
-              iid: row.iid,
-              title: row.title,
-              repo: row.repo,
-              sourceBranch: row.snapshot.info.sourceBranch,
-              targetBranch: row.snapshot.info.targetBranch,
-              state: row.state,
-              defaultBranch: row.defaultBranch
-            }
-          ]
-        : []
-    )
-  )
-  const sortRows = new Map<string, MrSortRow>(
-    rows.map((row) => {
-      const s = row.snapshot
-      const review = reviewOf(row)
-      const author = authorOf(row)
-      return [
-        row.id,
-        {
-          iid: row.iid,
-          stackRank: stacks[row.id]?.rank ?? null,
-          title: row.title,
-          repo: row.repo,
-          authorName: (author && row.people[author]?.name) || author || '',
-          approverCount: approvedByOf(row)?.length ?? 0,
-          reviewerCount: reviewersOf(row)?.length ?? null,
-          pipelineStatus: s?.info.pipeline?.status ?? null,
-          reviewOrder: review?.order ?? -1,
-          commentsSort: s ? commentsCell(s.threads, row.drafts).sort : null,
-          createdAt: s?.info.createdAt ?? '',
-          updatedAt: row.updatedAt,
-          mergedAt: s?.info.mergedAt ?? null,
-          state: row.state,
-          draft: row.draft
-        }
-      ]
-    })
-  )
-  const position = new Map(rows.map((row, i) => [row.id, i]))
-  const compare = (a: ChangeRow, b: ChangeRow): number =>
-    sort
-      ? compareValues(mrSortValue(sortRows.get(a.id)!, sort.key), mrSortValue(sortRows.get(b.id)!, sort.key)) * (sort.dir === 'asc' ? 1 : -1)
-      : position.get(a.id)! - position.get(b.id)!
+  const stacks = rowStacks(rows)
+  const compare = rowComparator(rows, sort)
   const groups = groupTree(rows, props.groupModes, compare, filters, Date.now(), props.reviewOf)
   const shown = groups.reduce((n, g) => n + g.rows.length, 0)
 

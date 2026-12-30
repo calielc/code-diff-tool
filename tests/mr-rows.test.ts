@@ -6,6 +6,7 @@ import {
   approvalCounts,
   groupRows,
   groupTree,
+  tableOrder,
   mineRows,
   rowApproved,
   rowFromMine,
@@ -1549,5 +1550,28 @@ describe('groupRows with the defaults of the home lists', () => {
     // Assert
     expect(groups.map((g) => g.state)).toEqual(['opened'])
     expect(iids(groups[0].rows).sort()).toEqual([2, 3, 6])
+  })
+})
+
+describe('tableOrder', () => {
+  const rows = [row(10), row(9, { state: 'merged' }), row(11, { state: 'merged', project: 'team/other' }), row(8)]
+  const order = (ids: string[]): number[] => ids.map((id) => rows.find((r) => r.id === id)!.iid)
+
+  it('keeps the order of the rows when there is no sort', () => {
+    expect(order(tableOrder(rows, null, [], ALL_ON))).toEqual([10, 9, 11, 8])
+  })
+
+  it('follows the sort of the table, with numbers compared as numbers', () => {
+    expect(order(tableOrder(rows, { key: 'mr', dir: 'asc' }, [], ALL_ON))).toEqual([8, 9, 10, 11])
+    expect(order(tableOrder(rows, { key: 'mr', dir: 'desc' }, [], ALL_ON))).toEqual([11, 10, 9, 8])
+  })
+
+  it('follows the groups of the table, on one level and on two', () => {
+    expect(order(tableOrder(rows, { key: 'mr', dir: 'asc' }, ['state'], ALL_ON))).toEqual([8, 10, 9, 11])
+    expect(order(tableOrder(rows, { key: 'mr', dir: 'desc' }, ['repo', 'state'], ALL_ON))).toEqual([10, 8, 9, 11])
+  })
+
+  it('leaves out the rows that a filter hides', () => {
+    expect(order(tableOrder(rows, null, [], OPEN_ONLY))).toEqual([10, 8])
   })
 })

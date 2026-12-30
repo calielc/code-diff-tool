@@ -1,3 +1,5 @@
+import { mrStateKey } from '@shared/mr-table'
+import { STATE_TEXT } from './ChangesTable'
 import { fullDateTime, relativeTime } from '@shared/relative-time'
 import {
   useCallback,
@@ -149,6 +151,12 @@ function partsOf(result: BuildResult): LinkedPart[] {
   })
 }
 
+/** The changes in the order of `keys`. A change that is not in `keys` keeps its place after the others. */
+function inOrder(mrs: BuildResult['mrs'], keys: string[]): BuildResult['mrs'] {
+  const rank = new Map(keys.map((k, i) => [k, i]))
+  return [...mrs].sort((a, b) => (rank.get(a.key) ?? keys.length) - (rank.get(b.key) ?? keys.length))
+}
+
 function entriesOf(result: BuildResult, view: ViewName): Entry[] {
   if (view === 'mr' || view === 'summarised') {
     return result.mrs.flatMap((m) =>
@@ -165,7 +173,7 @@ function entriesOf(result: BuildResult, view: ViewName): Entry[] {
         touchedBy: [],
         chatMr: m.key,
         chatSha: m.snapshot.info.diffRefs.head,
-        stateChip: ({ merged: 'Merged', closed: 'Closed', opened: 'Open', locked: 'Locked' } as Record<string, string>)[m.snapshot.info.state]
+        stateChip: m.snapshot.info.state === 'locked' ? 'Locked' : STATE_TEXT[mrStateKey(m.snapshot.info)]
       }))
     )
   }
@@ -229,7 +237,7 @@ function buildTree(entries: Entry[]): TreeNode[] {
       n.children = c.children
     }
   }
-  repos.forEach((r) => sortNodes(r.children))
+  repos.forEach((r) => r.children.forEach((g) => sortNodes(g.children))) // the changes and parts keep the order of the entries
   repos.forEach(join)
   return repos
 }
@@ -243,6 +251,8 @@ const filesOf = (n: TreeNode): Entry[] => (n.entry ? [n.entry] : n.children.flat
 export function DiffTab(props: {
   mode: 'summarised' | 'diff'
   visible?: (mrKey: string) => boolean
+  /** The keys of the changes in the order of the Code changes table. Linear follows it, and a change that is not in it goes last. */
+  order?: string[]
   /** The flavor of the Diff tab, Linear or Stacked. The rail of the review picks it. */
   view?: 'mr' | 'combined'
   onView?: (v: 'mr' | 'combined') => void
@@ -388,7 +398,12 @@ export function DiffTab(props: {
     if (view === 'summarised' && !sec.pending && !sec.error && !sec.document) void api.sections.start(r.slug)
   }, [view, sec.pending, sec.error, sec.document, r.slug])
   const { visible: mrShown } = props
-  const all = useMemo(() => entriesOf(result, view).filter((e) => !mrShown || (e.mrKey ? mrShown(e.mrKey) : e.partMrs.some(mrShown))), [result, view, mrShown])
+  const orderKey = props.order?.join('\n') ?? ''
+  const mrs = useMemo(() => inOrder(result.mrs, orderKey.split('\n')), [result, orderKey])
+  const all = useMemo(
+    () => entriesOf({ ...result, mrs }, view).filter((e) => !mrShown || (e.mrKey ? mrShown(e.mrKey) : e.partMrs.some(mrShown))),
+    [result, mrs, view, mrShown]
+  )
   // A file is noise at a level when it is not binary and has no hunk at that level (file 02 section 2.1).
   const isNoise = (e: Entry): boolean => !e.file.binary && e.file.levels[level].hunks.length === 0
   const shown = useMemo(() => all.filter((e) => !isNoise(e)), [all, level]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -428,7 +443,7 @@ export function DiffTab(props: {
       ),
     [shown, statuses, kinds, hideViewed, onlyComments, commentFilter, viewed, r.drafts, result] // eslint-disable-line react-hooks/exhaustive-deps
   )
-  const conversation = result.mrs
+  const conversation = mrs
     .filter((m) => !props.visible || props.visible(m.key))
     .map((m) => ({
       mrKey: m.key,

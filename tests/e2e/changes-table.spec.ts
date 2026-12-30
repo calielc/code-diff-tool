@@ -955,3 +955,31 @@ test.describe('Approve, Submit review and Revoke approval', () => {
     await app.close()
   })
 })
+
+test.describe('the Linear view', () => {
+  test('keeps the order of the table within each repository, and shows the chip Draft for a draft', async () => {
+    // Arrange
+    const { app, page } = await launch()
+    const chips = async (): Promise<string[]> =>
+      page
+        .locator('.trow.group')
+        .evaluateAll((rows) => rows.map((r) => `${r.querySelector('.tname')?.textContent} ${r.querySelector('.statechip')?.textContent}`))
+    const toLinear = (): Promise<void> => page.getByRole('button', { name: 'Linear', exact: true }).click()
+
+    // Act: the Created sort, ascending, which is the default. The first change of the table is in Y, so Y comes first.
+    await toLinear()
+
+    // Assert
+    await expect.poll(chips).toEqual(['!33 Open', '!31 Open', '!22 Draft', '!23 Merged', '!25 Open', '!21 Open', '!26 Draft'])
+
+    // Act: sort the table by number, descending
+    await page.keyboard.press('1')
+    await page.getByTestId('sort-mr').click()
+    await page.getByTestId('sort-mr').click()
+    await toLinear()
+
+    // Assert
+    await expect.poll(chips).toEqual(['!33 Open', '!31 Open', '!26 Draft', '!25 Open', '!23 Merged', '!22 Draft', '!21 Open'])
+    await app.close()
+  })
+})

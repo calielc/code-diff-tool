@@ -1,7 +1,20 @@
 // One row of the shared MR/PR table and the pure rules that group, filter, sort and count the rows.
 import type { MineItem } from './my-changes'
 import { UPDATE_BUCKETS, updateBucket, type UpdateBucket } from './update-bucket'
-import { mrStateKey, mrVisible, type MrFilters, type MrStateKey } from './mr-table'
+import {
+  commentsCell,
+  compareValues,
+  mrSortValue,
+  mrStateKey,
+  mrVisible,
+  stackInfo,
+  yourReview,
+  type MrFilters,
+  type MrSortKey,
+  type MrSortRow,
+  type MrStateKey,
+  type StackInfo
+} from './mr-table'
 import { parseChangeUrl, type ChangeSnapshot, type ChangeState, type Person } from './provider'
 
 /** What a list row knows before the full snapshot arrives. */
@@ -254,4 +267,103 @@ export function groupRows(
     .map(([key, { host, list }]) => ({ key, label: list[0].repo, host, rows: order(list) }))
     .sort((a, b) => collator.compare(a.label, b.label) || textOrder(a.host, b.host))
     .map(({ host: _host, ...g }) => ({ ...g, state: null }))
+}
+
+export const authorOf = (row: ChangeRow): string | null => row.snapshot?.info.author ?? row.stub?.author ?? null
+export const approvedByOf = (row: ChangeRow): string[] | null => (row.snapshot ? row.snapshot.approvals.approvedBy : (row.stub?.approvedBy ?? null))
+
+/** A GitHub list gives no reviewers until the snapshot answers, so a stub waits with its approvers. */
+export const reviewersOf = (row: ChangeRow): string[] | null =>
+  row.snapshot
+    ? row.snapshot.info.reviewers
+    : row.stub && !(parseChangeUrl(row.url)?.provider === 'github' && row.stub.approvedBy === null)
+      ? row.stub.reviewers
+      : null
+
+/** What the Your review column shows. Null while the row has no snapshot. */
+export function reviewOf(row: ChangeRow): ReturnType<typeof yourReview> | null {
+  const s = row.snapshot
+  if (!s) return null
+  return yourReview({
+    state: s.info.state,
+    draft: s.info.draft,
+    author: s.info.author,
+    viewer: row.viewer,
+    viewerState: s.viewerState,
+    userCanApprove: s.approvals.userCanApprove,
+    userHasApproved: s.approvals.userHasApproved
+  })
+}
+
+/** The stack of every row that has a snapshot, keyed by row id. */
+export function rowStacks(rows: ChangeRow[]): Record<string, StackInfo> {
+  return stackInfo(
+    rows.flatMap((row) =>
+      row.snapshot
+        ? [
+            {
+              key: row.id,
+              iid: row.iid,
+              title: row.title,
+              repo: row.repo,
+              sourceBranch: row.snapshot.info.sourceBranch,
+              targetBranch: row.snapshot.info.targetBranch,
+              state: row.state,
+              defaultBranch: row.defaultBranch
+            }
+          ]
+        : []
+    )
+  )
+}
+
+/** The order of the rows for a sort of the table. With no sort, it is the order of `rows`. */
+export function rowComparator(rows: ChangeRow[], sort: { key: MrSortKey; dir: 'asc' | 'desc' } | null): (a: ChangeRow, b: ChangeRow) => number {
+  if (!sort) {
+    const position = new Map(rows.map((row, i) => [row.id, i]))
+    return (a, b) => position.get(a.id)! - position.get(b.id)!
+  }
+  const stacks = rowStacks(rows)
+  const sortRows = new Map<string, MrSortRow>(
+    rows.map((row) => {
+      const s = row.snapshot
+      const author = authorOf(row)
+      return [
+        row.id,
+        {
+          iid: row.iid,
+          stackRank: stacks[row.id]?.rank ?? null,
+          title: row.title,
+          repo: row.repo,
+          authorName: (author && row.people[author]?.name) || author || '',
+          approverCount: approvedByOf(row)?.length ?? 0,
+          reviewerCount: reviewersOf(row)?.length ?? null,
+          pipelineStatus: s?.info.pipeline?.status ?? null,
+          reviewOrder: reviewOf(row)?.order ?? -1,
+          commentsSort: s ? commentsCell(s.threads, row.drafts).sort : null,
+          createdAt: s?.info.createdAt ?? '',
+          updatedAt: row.updatedAt,
+          mergedAt: s?.info.mergedAt ?? null,
+          state: row.state,
+          draft: row.draft
+        }
+      ]
+    })
+  )
+  const direction = sort.dir === 'asc' ? 1 : -1
+  return (a, b) => compareValues(mrSortValue(sortRows.get(a.id)!, sort.key), mrSortValue(sortRows.get(b.id)!, sort.key)) * direction
+}
+
+/** The ids of the rows from the top of the table to the bottom. Hidden rows are left out, and a collapsed group keeps its place. */
+export function tableOrder(
+  rows: ChangeRow[],
+  sort: { key: MrSortKey; dir: 'asc' | 'desc' } | null,
+  modes: RowGroupMode[],
+  filters: MrFilters,
+  now: number = Date.now()
+): string[] {
+  const leaves = (g: RowGroup): ChangeRow[] => (g.children ? g.children.flatMap(leaves) : g.rows)
+  return groupTree(rows, modes, rowComparator(rows, sort), filters, now)
+    .flatMap(leaves)
+    .map((row) => row.id)
 }

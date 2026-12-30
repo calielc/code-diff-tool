@@ -12,7 +12,7 @@ import {
   SORT_KEYS,
   type MrSortKey
 } from '@shared/mr-table'
-import { rowApprovalFacts, rowFromSnapshot, stateCounts, type RowGroupMode } from '@shared/mr-rows'
+import { rowApprovalFacts, rowFromSnapshot, stateCounts, tableOrder, type RowGroupMode } from '@shared/mr-rows'
 import { parseBool, parseChoice, parseFlags, parseGroupModes, parseList, parseSort, sortToPref } from '@shared/view-prefs'
 import { api } from '../api'
 import { GLOBAL, reviewScope, usePref } from '../prefs'
@@ -226,6 +226,7 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
       ...rowFromSnapshot(m, Object.values(r.drafts).filter((d) => d.mr === m.key).length),
       people: r.people
     }))
+  const rowOrder = tableOrder(rows, mrSort, groupModes, filters)
   const stateCount = stateCounts(rows)
   const hiddenCount = rows.filter((x) => !mrVisible({ state: x.state, draft: x.draft, updatedAt: x.updatedAt, ...rowApprovalFacts(x) }, filters)).length
   const canApproveCount = rows.filter((x) => x.state === 'opened' && x.snapshot!.approvals.userCanApprove).length
@@ -514,6 +515,7 @@ function Screen(props: { onHome: () => void }): React.JSX.Element {
             <DiffTab
               mode="diff"
               visible={visibleKey}
+              order={rowOrder}
               view={diffView}
               onView={setDiffView}
               expanded={expandedNow}
